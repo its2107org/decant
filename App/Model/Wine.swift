@@ -54,7 +54,7 @@ final class Wine {
     var abv: Double?
     var bottleSizeML: Int = 750
 
-    // The owner's own details.
+    // the owner's own details.
     var bottles: Int = 1
     var pricePaid: Double?
     var boughtFrom: String = ""

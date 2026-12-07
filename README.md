@@ -14,7 +14,7 @@ Sort and filter by grape, region, country, vintage, price, score or type.
 - **New York prices**: Claude Sonnet 5.5 with web search, located in New York, reads NYC shop listings and returns shop prices. Decant works out the typical price and the verdict on the phone.
 - **Vinous**: Vinous has no public API. The owner signs in once in Decant's built-in browser; Decant finds the wine's Vinous page with a web search limited to vinous.com, opens it in a hidden browser that shares his sign-in, and Claude Haiku 5.5 picks out the score, critic and drinking window. "Open on Vinous" shows the page, with a button to take the score from whatever page is on screen.
 - **Vivino and Wine-Searcher**: links only (Vivino doesn't allow apps to read its data; Wine-Searcher's data service is sold to businesses).
-- The owner's Claude key is kept in the phone's keychain. Calls go straight from the phone to Claude; there's no server. Settings shows a running total of this month's spend.
+- the owner's Claude key is kept in the phone's keychain. Calls go straight from the phone to Claude; there's no server. Settings shows a running total of this month's spend.
 - Wines are stored on the phone with SwiftData (included in his iCloud phone backup).
 - Native SwiftUI, iOS 26+, iPhone only. The Xcode project is generated from `project.yml` with XcodeGen.
 
