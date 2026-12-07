@@ -25,7 +25,7 @@ enum ClaudeError: LocalizedError {
     }
 }
 
-/// Talks to Claude directly from the phone with Ian's own key.
+/// Talks to Claude directly from the phone with the owner's own key.
 enum Claude {
     static let sonnet = "claude-sonnet-5-5"
     static let haiku = "claude-haiku-5-5"
@@ -106,7 +106,7 @@ enum Claude {
     /// Sends a request, carrying on if Claude pauses mid-search, and retrying once if it's busy.
     static func send(_ initialBody: [String: Any]) async throws -> [String: Any] {
         guard let key = KeyStore.claudeKey else { throw ClaudeError.noKey }
-        // Ask iOS for extra time so a look-up can finish if Ian briefly switches apps.
+        // Ask iOS for extra time so a look-up can finish if the owner briefly switches apps.
         let background = await MainActor.run { UIApplication.shared.beginBackgroundTask(withName: "Claude") }
         defer { Task { @MainActor in UIApplication.shared.endBackgroundTask(background) } }
         var body = initialBody

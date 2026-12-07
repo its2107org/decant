@@ -1,6 +1,6 @@
 import Foundation
 
-/// Finds what Ian's chosen New York wine shops charge for a wine.
+/// Finds what the owner's chosen New York wine shops charge for a wine.
 ///
 /// Shops whose websites answer searches directly are asked directly, and Claude picks out the listings
 /// that are this exact wine. The other shops on his list are checked with a web search limited to their sites.
@@ -14,7 +14,7 @@ enum PriceChecker {
         ("Zachys", "zachys.com")
     ]
 
-    /// The rest of Ian's list (agreed 25 Oct 2026). Their sites don't answer apps directly.
+    /// The rest of the owner's list (agreed 25 Oct 2026). Their sites don't answer apps directly.
     static let searchedShops: [(name: String, domain: String)] = [
         ("Mister Wright Fine Wines", "misterwrightfinewines.com"),
         ("Astor Wines & Spirits", "astorwines.com"),

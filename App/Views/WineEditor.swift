@@ -107,7 +107,7 @@ struct LabeledTextField: View {
     }
 }
 
-/// Ian's score out of 100, with a big number and a slider.
+/// the owner's score out of 100, with a big number and a slider.
 struct ScoreEditor: View {
     @Binding var score: Int?
 

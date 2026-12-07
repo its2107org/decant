@@ -1,7 +1,7 @@
 import SwiftData
 import SwiftUI
 
-/// Search Vinous from inside Decant, signed in as Ian, and read the reviews here.
+/// Search Vinous from inside Decant, signed in as the owner, and read the reviews here.
 struct VinousSearchView: View {
     @State private var app = AppState.shared
     @State private var query = Demo.searchQuery

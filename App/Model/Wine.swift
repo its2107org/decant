@@ -4,7 +4,7 @@ import SwiftData
 /// Where a wine sits in the app.
 enum WineStatus: String, Codable, CaseIterable {
     case cellar   // owned, not yet opened
-    case tasted   // drunk, with Ian's score
+    case tasted   // drunk, with the owner's score
 }
 
 /// Red, white and so on. Stored as text so new kinds never break old records.
@@ -54,7 +54,7 @@ final class Wine {
     var abv: Double?
     var bottleSizeML: Int = 750
 
-    // Ian's own details.
+    // the owner's own details.
     var bottles: Int = 1
     var pricePaid: Double?
     var boughtFrom: String = ""
@@ -133,7 +133,7 @@ final class Wine {
         return numbers.reduce(0, +) / Double(numbers.count)
     }
 
-    /// Fills in the wine's identity from what Claude read, leaving Ian's own details alone.
+    /// Fills in the wine's identity from what Claude read, leaving the owner's own details alone.
     func apply(_ d: WineDetails) {
         producer = d.producer
         name = d.name

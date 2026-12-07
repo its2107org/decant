@@ -9,9 +9,9 @@ enum VinousError: LocalizedError {
     }
 }
 
-/// Looks wines up on Vinous using Ian's own signed-in Vinous account.
+/// Looks wines up on Vinous using the owner's own signed-in Vinous account.
 ///
-/// Vinous has no public way for apps to read scores, so Decant does what Ian would do by hand:
+/// Vinous has no public way for apps to read scores, so Decant does what the owner would do by hand:
 /// it searches Vinous with his sign-in, picks the exact wine and vintage from the results, and
 /// if the score isn't in the results it reads that wine's page in a hidden browser.
 @MainActor
@@ -26,7 +26,7 @@ enum Vinous {
         set { UserDefaults.standard.set(newValue, forKey: signedInKey) }
     }
 
-    /// True if the page on show offers to sign out (so Ian is signed in).
+    /// True if the page on show offers to sign out (so the owner is signed in).
     static func pageShowsSignedIn(_ webView: WKWebView) async -> Bool {
         guard webView.url?.host()?.contains("vinous.com") == true else { return false }
         let text = ((try? await webView.evaluateJavaScript("document.body ? document.body.innerText : ''")) as? String) ?? ""
@@ -68,7 +68,7 @@ enum Vinous {
         }
         guard var review = VinousSearch.combined(chosen, signedIn: signedIn || rememberedSignIn) else { return notFound }
         if review.score.isEmpty, let page = URL(string: review.url) {
-            // The search gave the right page but not the score; read the page itself with Ian's sign-in.
+            // The search gave the right page but not the score; read the page itself with the owner's sign-in.
             let text = try await PageReader.text(of: page)
             var fromPage = try await extract(from: text, wine: wine, trustPage: true)
             if fromPage.signedIn { rememberedSignIn = true }
@@ -94,7 +94,7 @@ enum Vinous {
         return c.url ?? searchURL
     }
 
-    /// What Ian types into Decant's Search tab, run through Vinous's own search.
+    /// What the owner types into Decant's Search tab, run through Vinous's own search.
     static func searchWines(_ text: String) async throws -> (entries: [VinousSearch.Entry], signedIn: Bool) {
         let (term, vintage) = VinousSearch.splitYear(text)
         async let signedIn = sessionIsSignedIn()
@@ -121,7 +121,7 @@ enum Vinous {
         (try? await get("/api/v2/sessions/current", []))?.1 == 200
     }
 
-    /// Calls Vinous with the sign-in Ian made in Decant's Vinous browser.
+    /// Calls Vinous with the sign-in the owner made in Decant's Vinous browser.
     private static func get(_ path: String, _ query: [URLQueryItem]) async throws -> (Data, Int) {
         var c = URLComponents(string: "https://vinous.com" + path)!
         if !query.isEmpty { c.queryItems = query }
@@ -175,7 +175,7 @@ enum Vinous {
     - The vintage must match exactly. Another vintage of the same wine does not count.
     """
 
-    /// Reads the score from a Vinous page's text. With `trustPage`, Ian chose the page himself,
+    /// Reads the score from a Vinous page's text. With `trustPage`, the owner chose the page himself,
     /// so any score on it is used.
     static func extract(from text: String, wine: WineDetails, trustPage: Bool) async throws -> VinousReview {
         let system = """
@@ -242,7 +242,7 @@ enum Vinous {
     }
 }
 
-/// A hidden browser that opens a page with Ian's sign-ins and returns its text once it has loaded.
+/// A hidden browser that opens a page with the owner's sign-ins and returns its text once it has loaded.
 @MainActor
 enum PageReader {
     static func text(of url: URL, timeout: Double = 25) async throws -> String {
