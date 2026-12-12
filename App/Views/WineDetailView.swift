@@ -280,7 +280,7 @@ struct WineDetailView: View {
             let hadReview = !wine.vinousScore.isEmpty
             if review.found && (!review.score.isEmpty || !hadReview) {
                 wine.applyVinous(review)
-            } else if hadReview {
+            } else if hadReview && (review.found || !review.signedIn || !Vinous.rememberedSignIn) {
                 // Never wipe a saved review because this refresh couldn't see it (usually a lapsed sign-in).
                 problem = "Couldn't refresh from Vinous, so your saved review is kept. Check you're signed in to Vinous in Settings."
             } else {

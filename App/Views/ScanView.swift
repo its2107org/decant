@@ -147,7 +147,7 @@ struct ScanResultView: View {
         .sheet(item: $vinousPage) { page in
             if let details = lookup.details {
                 VinousBrowserSheet(start: page.url, wine: details) { review in
-                    lookup.vinous = .done(review)
+                    lookup.setVinous(review)
                 }
             }
         }
@@ -296,6 +296,7 @@ struct ScanResultView: View {
             if let shelfPrice, shelfPrice > 0 { wine.pricePaid = shelfPrice }
             context.insert(wine)
             try? context.save()
+            lookup.markSaved(wine)
             withAnimation { saved = status }
         } label: {
             Label(saved == status ? "Added" : title, systemImage: saved == status ? "checkmark" : icon)

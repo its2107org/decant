@@ -250,7 +250,7 @@ struct WineRow: View {
 
     var body: some View {
         HStack(spacing: 12) {
-            WineThumb(photo: wine.labelPhoto, style: wine.style)
+            WineThumb(photo: wine.labelPhoto, style: wine.style, cacheID: wine.id.uuidString)
             VStack(alignment: .leading, spacing: 2) {
                 Text(wine.title)
                     .font(.headline)

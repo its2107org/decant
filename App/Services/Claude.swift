@@ -33,8 +33,8 @@ final class BackgroundTime {
 
     static func begin(_ name: String) -> BackgroundTime {
         let time = BackgroundTime()
-        time.id = UIApplication.shared.beginBackgroundTask(withName: name) { [weak time] in
-            MainActor.assumeIsolated { time?.end() }
+        time.id = UIApplication.shared.beginBackgroundTask(withName: name) {
+            MainActor.assumeIsolated { time.end() }
         }
         return time
     }
@@ -147,6 +147,7 @@ enum Claude {
 
     private static func post(_ body: [String: Any], key: String, attempt: Int = 0) async throws -> [String: Any] {
         var request = URLRequest(url: endpoint)
+        request.timeoutInterval = 180     // the request's own default (60 s) would override the session's
         request.httpMethod = "POST"
         request.setValue("application/json", forHTTPHeaderField: "content-type")
         request.setValue(key, forHTTPHeaderField: "x-api-key")

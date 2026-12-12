@@ -1,3 +1,4 @@
+import SwiftData
 import SwiftUI
 import UIKit
 
@@ -74,7 +75,7 @@ final class WineLookup {
         do {
             let report = try await PriceChecker.check(details)
             prices = .done(report)
-            if let savedWine {
+            if let savedWine = liveSavedWine {
                 savedWine.applyPrices(report)
                 try? savedWine.modelContext?.save()
             }
@@ -89,7 +90,8 @@ final class WineLookup {
         do {
             let review = try await Vinous.lookup(details)
             vinous = .done(review)
-            if let savedWine, review.found {
+            // Never over a score the owner has since picked by hand.
+            if let savedWine = liveSavedWine, review.found, savedWine.vinousScore.isEmpty {
                 savedWine.applyVinous(review)
                 try? savedWine.modelContext?.save()
             }
@@ -116,7 +118,26 @@ final class WineLookup {
         if let p = prices.value { wine.applyPrices(p) }
         if let v = vinous.value, v.found { wine.applyVinous(v) }
         if status == .tasted { wine.drankOn = Date() }
-        savedWine = wine
         return wine
+    }
+
+    /// The Scan screen saved this lookup's wine; results that arrive later are added to it.
+    func markSaved(_ wine: Wine) {
+        savedWine = wine
+    }
+
+    /// A score picked by hand on Vinous: shown here and added to the saved wine.
+    func setVinous(_ review: VinousReview) {
+        vinous = .done(review)
+        if let wine = liveSavedWine, review.found {
+            wine.applyVinous(review)
+            try? wine.modelContext?.save()
+        }
+    }
+
+    /// The saved wine, unless it has since been deleted.
+    private var liveSavedWine: Wine? {
+        guard let savedWine, !savedWine.isDeleted, savedWine.modelContext != nil else { return nil }
+        return savedWine
     }
 }

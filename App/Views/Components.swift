@@ -39,11 +39,14 @@ struct WineThumb: View {
     var photo: Data?
     var style: WineStyle
     var width: CGFloat = 44
+    /// Identifies the photo for the thumbnail cache (the wine's ID).
+    var cacheID: String?
+    @Environment(\.displayScale) private var scale
 
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: width * 0.18, style: .continuous)
         Group {
-            if let photo, let image = WineThumb.small(photo, width: width) {
+            if let photo, let image = WineThumb.small(photo, id: cacheID, pixels: width * 1.3 * scale * 2) {
                 Image(uiImage: image).resizable().scaledToFill()
             } else {
                 ZStack {
@@ -59,19 +62,18 @@ struct WineThumb: View {
         .overlay(shape.strokeBorder(.primary.opacity(0.08)))
     }
 
-    private static let cache: NSCache<NSData, UIImage> = {
-        let cache = NSCache<NSData, UIImage>()
-        cache.countLimit = 300
+    private static let cache: NSCache<NSString, UIImage> = {
+        let cache = NSCache<NSString, UIImage>()
+        cache.totalCostLimit = 25 * 1024 * 1024
         return cache
     }()
 
     /// A small copy of the photo, made once and remembered, so scrolling the list never decodes
-    /// full-size photos.
-    static func small(_ data: Data, width: CGFloat) -> UIImage? {
-        let key = data as NSData
-        if let image = cache.object(forKey: key) { return image }
+    /// full-size photos. `pixels` is the longest side (generous, so landscape photos still fill).
+    static func small(_ data: Data, id: String?, pixels: CGFloat) -> UIImage? {
+        let key = id.map { "\($0)-\(data.count)-\(Int(pixels))" as NSString }
+        if let key, let image = cache.object(forKey: key) { return image }
         guard let source = CGImageSourceCreateWithData(data as CFData, nil) else { return nil }
-        let pixels = width * 1.3 * UIScreen.main.scale
         let options: [CFString: Any] = [
             kCGImageSourceCreateThumbnailFromImageAlways: true,
             kCGImageSourceCreateThumbnailWithTransform: true,
@@ -80,7 +82,7 @@ struct WineThumb: View {
         ]
         guard let cgImage = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) else { return nil }
         let image = UIImage(cgImage: cgImage)
-        cache.setObject(image, forKey: key)
+        if let key { cache.setObject(image, forKey: key, cost: cgImage.bytesPerRow * cgImage.height) }
         return image
     }
 }

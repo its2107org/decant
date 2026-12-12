@@ -67,13 +67,14 @@ enum Vinous {
             chosen = try await pick(from: candidates, wine: wine)
         }
         guard var review = VinousSearch.combined(chosen, signedIn: signedIn || rememberedSignIn) else { return notFound }
-        // Only a signed-in session can see the score on the page; signed out, skip the hidden browser and Claude.
-        if review.score.isEmpty, signedIn, let page = URL(string: review.url) {
+        // Only a signed-in session can see the score on the page; never signed in, skip the hidden browser and Claude.
+        if review.score.isEmpty, signedIn || rememberedSignIn, let page = URL(string: review.url) {
             // The search gave the right page but not the score; read the page itself with the owner's sign-in.
             let text = try await PageReader.text(of: page)
             var fromPage = try await extract(from: text, wine: wine, trustPage: true)
             if fromPage.signedIn { rememberedSignIn = true }
-            if fromPage.found {
+            // The page can list other vintages too; never stamp another vintage's score on this bottle.
+            if fromPage.found, fromPage.vintage.isEmpty || fromPage.isSameVintage(as: wine) {
                 fromPage.url = review.url
                 if fromPage.drinkWindow.isEmpty { fromPage.drinkWindow = review.drinkWindow }
                 if fromPage.critic.isEmpty { fromPage.critic = review.critic }
