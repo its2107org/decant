@@ -277,8 +277,12 @@ struct WineDetailView: View {
         defer { checkingVinous = false }
         do {
             let review = try await Vinous.lookup(wine.details)
-            if review.found {
+            let hadReview = !wine.vinousScore.isEmpty
+            if review.found && (!review.score.isEmpty || !hadReview) {
                 wine.applyVinous(review)
+            } else if hadReview {
+                // Never wipe a saved review because this refresh couldn't see it (usually a lapsed sign-in).
+                problem = "Couldn't refresh from Vinous, so your saved review is kept. Check you're signed in to Vinous in Settings."
             } else {
                 wine.clearVinous()
                 if !review.signedIn || !Vinous.rememberedSignIn {

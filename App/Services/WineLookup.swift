@@ -33,6 +33,9 @@ final class WineLookup {
     var details: WineDetails?
     var prices: Step<PriceReport> = .idle
     var vinous: Step<VinousReview> = .idle
+    /// The wine saved from this lookup, if the owner saved before prices or Vinous came back.
+    /// Late results are added to it, so saving early never loses them.
+    private(set) var savedWine: Wine?
 
     init(photo: UIImage) { self.photo = photo }
     init(typed: String) { self.typed = typed }
@@ -69,7 +72,12 @@ final class WineLookup {
         guard let details else { return }
         prices = .working
         do {
-            prices = .done(try await PriceChecker.check(details))
+            let report = try await PriceChecker.check(details)
+            prices = .done(report)
+            if let savedWine {
+                savedWine.applyPrices(report)
+                try? savedWine.modelContext?.save()
+            }
         } catch {
             prices = .failed(error.localizedDescription)
         }
@@ -79,7 +87,12 @@ final class WineLookup {
         guard let details else { return }
         vinous = .working
         do {
-            vinous = .done(try await Vinous.lookup(details))
+            let review = try await Vinous.lookup(details)
+            vinous = .done(review)
+            if let savedWine, review.found {
+                savedWine.applyVinous(review)
+                try? savedWine.modelContext?.save()
+            }
         } catch {
             vinous = .failed(error.localizedDescription)
         }
@@ -103,6 +116,7 @@ final class WineLookup {
         if let p = prices.value { wine.applyPrices(p) }
         if let v = vinous.value, v.found { wine.applyVinous(v) }
         if status == .tasted { wine.drankOn = Date() }
+        savedWine = wine
         return wine
     }
 }

@@ -3,6 +3,8 @@ import SwiftUI
 /// Every field of a wine, editable. Used when adding a wine and from the Edit button.
 struct WineEditor: View {
     @Bindable var wine: Wine
+    /// The grapes box exactly as typed, so spaces and commas stay while typing "Pinot Noir, Syrah".
+    @State private var grapesDraft: String?
 
     var body: some View {
         Form {
@@ -30,8 +32,8 @@ struct WineEditor: View {
                     ForEach(WineStyle.allCases) { Text($0.label).tag($0) }
                 }
                 LabeledTextField("Grapes", text: Binding(
-                    get: { wine.grapes.joined(separator: ", ") },
-                    set: { wine.grapes = $0.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty } }
+                    get: { grapesDraft ?? wine.grapes.joined(separator: ", ") },
+                    set: { grapesDraft = $0; wine.grapes = $0.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty } }
                 ))
             }
 

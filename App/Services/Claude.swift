@@ -25,6 +25,27 @@ enum ClaudeError: LocalizedError {
     }
 }
 
+/// Extra time from iOS to finish a request after the owner switches apps. Handing the time back when
+/// iOS says it's up (rather than holding on) stops iOS from closing Decant.
+@MainActor
+final class BackgroundTime {
+    private var id = UIBackgroundTaskIdentifier.invalid
+
+    static func begin(_ name: String) -> BackgroundTime {
+        let time = BackgroundTime()
+        time.id = UIApplication.shared.beginBackgroundTask(withName: name) { [weak time] in
+            MainActor.assumeIsolated { time?.end() }
+        }
+        return time
+    }
+
+    func end() {
+        guard id != .invalid else { return }
+        UIApplication.shared.endBackgroundTask(id)
+        id = .invalid
+    }
+}
+
 /// Talks to Claude directly from the phone with the owner's own key.
 enum Claude {
     static let sonnet = "claude-sonnet-5-5"
@@ -107,8 +128,8 @@ enum Claude {
     static func send(_ initialBody: [String: Any]) async throws -> [String: Any] {
         guard let key = KeyStore.claudeKey else { throw ClaudeError.noKey }
         // Ask iOS for extra time so a look-up can finish if the owner briefly switches apps.
-        let background = await MainActor.run { UIApplication.shared.beginBackgroundTask(withName: "Claude") }
-        defer { Task { @MainActor in UIApplication.shared.endBackgroundTask(background) } }
+        let background = await BackgroundTime.begin("Claude")
+        defer { Task { @MainActor in background.end() } }
         var body = initialBody
         let model = body["model"] as? String ?? sonnet
 
@@ -140,7 +161,10 @@ enum Claude {
             switch error.code {
             case .notConnectedToInternet, .dataNotAllowed:
                 throw ClaudeError.offline
-            case .networkConnectionLost, .timedOut, .cannotConnectToHost, .secureConnectionFailed:
+            case .timedOut:
+                // Already waited minutes; retrying would only make the owner wait minutes more.
+                throw ClaudeError.dropped
+            case .networkConnectionLost, .cannotConnectToHost, .secureConnectionFailed:
                 // A dropped connection (common on a phone moving between Wi-Fi and mobile data) isn't the
                 // same as being offline; try again before giving up.
                 guard attempt < 2 else { throw ClaudeError.dropped }

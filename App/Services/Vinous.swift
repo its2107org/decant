@@ -67,7 +67,8 @@ enum Vinous {
             chosen = try await pick(from: candidates, wine: wine)
         }
         guard var review = VinousSearch.combined(chosen, signedIn: signedIn || rememberedSignIn) else { return notFound }
-        if review.score.isEmpty, let page = URL(string: review.url) {
+        // Only a signed-in session can see the score on the page; signed out, skip the hidden browser and Claude.
+        if review.score.isEmpty, signedIn, let page = URL(string: review.url) {
             // The search gave the right page but not the score; read the page itself with the owner's sign-in.
             let text = try await PageReader.text(of: page)
             var fromPage = try await extract(from: text, wine: wine, trustPage: true)
@@ -212,7 +213,7 @@ enum Vinous {
             var pageWine: String, sameWine: Bool, signedIn: Bool, vintage: String
             var reviews: [VinousReviewItem]
         }
-        let e = try await Claude.structured(Extracted.self, model: Claude.sonnet, system: system,
+        let e = try await Claude.structured(Extracted.self, model: Claude.haiku, system: system,
                                             content: [["type": "text", "text": prompt]], schema: schema,
                                             effort: "low", maxTokens: 8000)
         return review(from: e.reviews, pageWine: e.pageWine, vintage: e.vintage, signedIn: e.signedIn,

@@ -1,4 +1,5 @@
 import PhotosUI
+import ImageIO
 import SwiftUI
 import UIKit
 
@@ -42,7 +43,7 @@ struct WineThumb: View {
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: width * 0.18, style: .continuous)
         Group {
-            if let photo, let image = UIImage(data: photo) {
+            if let photo, let image = WineThumb.small(photo, width: width) {
                 Image(uiImage: image).resizable().scaledToFill()
             } else {
                 ZStack {
@@ -56,6 +57,31 @@ struct WineThumb: View {
         .frame(width: width, height: width * 1.3)
         .clipShape(shape)
         .overlay(shape.strokeBorder(.primary.opacity(0.08)))
+    }
+
+    private static let cache: NSCache<NSData, UIImage> = {
+        let cache = NSCache<NSData, UIImage>()
+        cache.countLimit = 300
+        return cache
+    }()
+
+    /// A small copy of the photo, made once and remembered, so scrolling the list never decodes
+    /// full-size photos.
+    static func small(_ data: Data, width: CGFloat) -> UIImage? {
+        let key = data as NSData
+        if let image = cache.object(forKey: key) { return image }
+        guard let source = CGImageSourceCreateWithData(data as CFData, nil) else { return nil }
+        let pixels = width * 1.3 * UIScreen.main.scale
+        let options: [CFString: Any] = [
+            kCGImageSourceCreateThumbnailFromImageAlways: true,
+            kCGImageSourceCreateThumbnailWithTransform: true,
+            kCGImageSourceShouldCacheImmediately: true,
+            kCGImageSourceThumbnailMaxPixelSize: pixels
+        ]
+        guard let cgImage = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) else { return nil }
+        let image = UIImage(cgImage: cgImage)
+        cache.setObject(image, forKey: key)
+        return image
     }
 }
 
