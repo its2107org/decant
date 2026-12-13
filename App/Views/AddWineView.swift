@@ -96,8 +96,10 @@ struct AddWineView: View {
             draft = newLookup.makeWine(status: status)
             // Look up the Vinous score in the background; it's added to the wine when it arrives.
             await newLookup.lookUpVinous()
-            if let review = newLookup.vinous.value, review.found, let draft {
+            if let review = newLookup.vinous.value, review.found, let draft, !draft.isDeleted, draft.vinousScore.isEmpty,
+               draft.vinousCheckedAt == nil {
                 draft.applyVinous(review)
+                try? draft.modelContext?.save()
             }
         }
     }

@@ -113,12 +113,16 @@ enum VinousSearch {
     }
 
     /// All the reviews of one wine and vintage in one answer: every scored review listed newest first,
-    /// with the average as the score.
+    /// with the headline score preferring finished bottled reviews and each critic's latest tasting.
     static func combined(_ entries: [Entry], signedIn: Bool) -> VinousReview? {
         guard let best = bestReview(entries) else { return nil }
         var review = best.review(signedIn: signedIn)
         var items: [VinousReviewItem] = []
-        for e in entries.filter({ !$0.score.isEmpty }).sorted(by: { $0.reviewDate > $1.reviewDate }) {
+        let ordered = entries.filter { Wine.scoreValue($0.score) != nil }.sorted { a, b in
+            if a.reviewDate != b.reviewDate { return a.reviewDate > b.reviewDate }
+            return !VinousReview.isBarrelRange(a.score) && VinousReview.isBarrelRange(b.score)
+        }
+        for e in ordered {
             let item = VinousReviewItem(score: e.score, critic: e.critic, date: e.articleDate,
                                         drinkWindow: e.drinkWindow, note: e.fullNote)
             if !items.contains(where: { $0.score == item.score && $0.critic == item.critic && $0.date == item.date }) {
@@ -127,8 +131,9 @@ enum VinousSearch {
         }
         if items.count > 1 {
             review.reviews = items
-            review.score = VinousReview.average(items.map(\.score))
-            review.critic = "Average of \(items.count) reviews"
+            let headline = VinousReview.headline(from: items)
+            review.score = headline.score
+            review.critic = headline.critic
         }
         return review
     }
@@ -146,8 +151,13 @@ enum VinousSearch {
     /// Of several reviews of the same wine, the newest one with a score.
     static func bestReview(_ entries: [Entry]) -> Entry? {
         entries.max { a, b in
-            if a.score.isEmpty != b.score.isEmpty { return a.score.isEmpty }
-            return a.reviewDate < b.reviewDate
+            let aScored = Wine.scoreValue(a.score) != nil, bScored = Wine.scoreValue(b.score) != nil
+            if aScored != bScored { return !aScored }
+            // A finished score (and its note and drinking window) beats a newer barrel range.
+            let aBarrel = VinousReview.isBarrelRange(a.score), bBarrel = VinousReview.isBarrelRange(b.score)
+            if aBarrel != bBarrel { return aBarrel }
+            if a.reviewDate != b.reviewDate { return a.reviewDate < b.reviewDate }
+            return VinousReview.isBarrelRange(a.score) && !VinousReview.isBarrelRange(b.score)
         }
     }
 

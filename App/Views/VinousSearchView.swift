@@ -88,21 +88,23 @@ struct VinousResultRow: View {
 
     var body: some View {
         let first = entries[0]
-        let scores = entries.map(\.score).filter { !$0.isEmpty }
+        let review = VinousSearch.combined(entries, signedIn: true)
         HStack(alignment: .top, spacing: 12) {
             WineThumb(photo: nil, style: WineStyle(loose: first.color), width: 40)
             VStack(alignment: .leading, spacing: 3) {
                 Text(first.title).font(.body.weight(.semibold))
                 Text(first.producer).font(.subheadline).foregroundStyle(.secondary)
-                let more = [first.placeLine, Set(scores).count > 1 || entries.count > 1 ? "\(entries.count) reviews" : first.critic]
+                let credit = (review?.found == true && !(review?.critic.isEmpty ?? true)) ? review!.critic
+                    : (entries.count > 1 ? "\(entries.count) reviews" : first.critic)
+                let more = [first.placeLine, credit]
                     .filter { !$0.isEmpty }.joined(separator: " · ")
                 if !more.isEmpty {
                     Text(more).font(.footnote).foregroundStyle(.secondary).lineLimit(1)
                 }
             }
             Spacer(minLength: 0)
-            if !scores.isEmpty {
-                ScoreBadge(score: VinousReview.average(scores), prominent: true)
+            if let score = review?.score, !score.isEmpty {
+                ScoreBadge(score: score, prominent: true)
             }
         }
         .padding(.vertical, 2)
@@ -187,7 +189,9 @@ struct VinousResultSheet: View {
             if review?.found != true {
                 // The results had no score (for example when signed out); look it up properly.
                 Task {
-                    if let found = try? await Vinous.lookup(wine.details), found.found {
+                    if let found = try? await Vinous.lookup(wine.details), found.found,
+                       !wine.isDeleted, wine.modelContext != nil, wine.vinousScore.isEmpty,
+                       wine.vinousCheckedAt == nil {
                         wine.applyVinous(found)
                         try? context.save()
                     }

@@ -26,18 +26,18 @@ enum LabelReader {
             ["type": "text", "text": "Identify this wine from its label."]
         ]
         return try await Claude.structured(WineDetails.self, model: Claude.sonnet, system: system,
-                                           content: content, schema: schema)
+                                           content: content, schema: schema, effort: "low", maxTokens: 3000)
     }
 
     static func read(description: String) async throws -> WineDetails {
         let content: [[String: Any]] = [["type": "text", "text": "Identify this wine: \(description)"]]
         return try await Claude.structured(WineDetails.self, model: Claude.sonnet, system: system,
-                                           content: content, schema: schema)
+                                           content: content, schema: schema, effort: "low", maxTokens: 3000)
     }
 
-    /// Shrinks the photo to the size Claude reads best (about 1,500 pixels on the long side).
+    /// Shrinks the photo to a compact size sharp enough for small AOC text.
     static func prepared(_ image: UIImage) -> Data? {
-        let longest: CGFloat = 1568
+        let longest: CGFloat = 1152
         let size = image.size
         let scale = min(1, longest / max(size.width, size.height))
         let target = CGSize(width: (size.width * scale).rounded(), height: (size.height * scale).rounded())
@@ -46,7 +46,7 @@ enum LabelReader {
         let resized = UIGraphicsImageRenderer(size: target, format: format).image { _ in
             image.draw(in: CGRect(origin: .zero, size: target))
         }
-        return resized.jpegData(compressionQuality: 0.8)
+        return resized.jpegData(compressionQuality: 0.72)
     }
 
     /// A smaller copy kept with the wine record.

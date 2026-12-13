@@ -106,8 +106,49 @@ struct VinousReview: Codable, Equatable {
     var vintage: String = ""
     /// The wine as Vinous names it, e.g. "2019 Pinot Noir Eola-Amity Hills Cuvée".
     var pageWine: String = ""
-    /// Every review of this exact wine and vintage, newest first. With more than one, `score` is their average.
+    /// Every review of this exact wine and vintage, newest first.
     var reviews: [VinousReviewItem] = []
+
+    /// True for a barrel-sample range such as "92-94".
+    static func isBarrelRange(_ score: String) -> Bool {
+        score.contains("-") || score.contains("–")
+    }
+
+    /// Headline score and critic label from reviews ordered newest first.
+    /// Keeps each critic's newest review, and excludes barrel ranges whenever a finished point score exists.
+    static func headline(from items: [VinousReviewItem]) -> (score: String, critic: String) {
+        let scored = items.filter { Wine.scoreValue($0.score) != nil }
+        guard !scored.isEmpty else { return ("", "") }
+
+        // Finished (bottled) scores win over barrel ranges; then each critic's latest one counts.
+        let finishedScored = scored.filter { !isBarrelRange($0.score) }
+        let pool = finishedScored.isEmpty ? scored : finishedScored
+        var seenCritics: Set<String> = []
+        var latestPerCritic: [VinousReviewItem] = []
+        for (index, item) in pool.enumerated() {
+            let trimmed = item.critic.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+            let key = trimmed.isEmpty ? "#\(index)" : trimmed
+            if seenCritics.insert(key).inserted {
+                latestPerCritic.append(item)
+            }
+        }
+
+        let finished = latestPerCritic.filter { !isBarrelRange($0.score) }
+        let effective = finished.isEmpty ? latestPerCritic : finished
+
+        if effective.count >= 2 {
+            return (average(effective.map(\.score)), "Average of \(effective.count) critics")
+        }
+
+        let chosen = effective[0]
+        let name = chosen.critic.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !name.isEmpty {
+            let key = name.lowercased()
+            let tastings = scored.filter { $0.critic.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() == key }.count
+            return (chosen.score, tastings > 1 ? "\(name) (\(tastings) tastings)" : name)
+        }
+        return (chosen.score, "")
+    }
 
     /// The average of several scores, e.g. "93" or "93.5"; "92-94" counts as 93.
     static func average(_ scores: [String]) -> String {

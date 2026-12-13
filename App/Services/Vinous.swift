@@ -223,13 +223,16 @@ enum Vinous {
                                                                 .isSameVintage(as: wine)))
     }
 
-    /// One answer from a page's reviews: a single review as it is, or several with their average as the score.
+    /// One answer from a page's reviews: a single review as it is, or several with a headline score
+    /// that prefers finished bottled reviews and each critic's newest tasting.
     static func review(from items: [VinousReviewItem], pageWine: String, vintage: String, signedIn: Bool,
                        usable: Bool) -> VinousReview {
         var review = VinousReview(found: false, signedIn: signedIn, score: "", critic: "", drinkWindow: "",
                                   note: "", url: "", vintage: vintage, pageWine: pageWine)
         let scored = items.filter { Wine.scoreValue($0.score) != nil }
-        guard usable, let newest = scored.first else { return review }
+        // The note and drinking window come from the newest finished review when there is one.
+        guard usable, let newest = scored.first(where: { !VinousReview.isBarrelRange($0.score) }) ?? scored.first
+        else { return review }
         review.found = true
         review.score = newest.score
         review.critic = newest.critic
@@ -237,8 +240,9 @@ enum Vinous {
         review.note = newest.note
         if scored.count > 1 {
             review.reviews = scored
-            review.score = VinousReview.average(scored.map(\.score))
-            review.critic = "Average of \(scored.count) reviews"
+            let headline = VinousReview.headline(from: scored)
+            review.score = headline.score
+            review.critic = headline.critic
         }
         return review
     }

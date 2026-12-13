@@ -65,7 +65,7 @@ enum Demo {
         low: 165, high: 199, typical: 184, note: "")
 
     static let vinous = VinousReview(
-        found: true, signedIn: true, score: "95.5", critic: "Average of 2 reviews", drinkWindow: "2027-2050",
+        found: true, signedIn: true, score: "96", critic: "Neal Martin (2 tastings)", drinkWindow: "2027-2050",
         note: "The 2019 Volnay Clos des Ducs has a beautifully defined bouquet of red cherries, crushed strawberry and rose petals.",
         url: "", vintage: "2019", pageWine: "2019 Volnay 1er Cru Clos des Ducs",
         reviews: [

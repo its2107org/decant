@@ -1,5 +1,6 @@
 import Foundation
 import SwiftData
+import UIKit
 
 /// Checks run on the build machine (started with -DecantSelfTest). They cover the parts that
 /// don't need Claude: reading Claude's answers, price maths, links and saving wines.
@@ -142,8 +143,17 @@ enum SelfTest {
             var b = first; b.id += 1; b.score = "90"; b.critic = "Josh Raynolds"; b.reviewDate = "2025-03-01"; b.articleDate = "March 2025"
             let both = VinousSearch.combined([b, a], signedIn: true)
             check("all reviews listed with average", both?.reviews.count == 2 && both?.score == "91.5"
-                  && both?.reviews.first?.critic == "Eric Guido" && both?.critic == "Average of 2 reviews",
-                  "\(both?.score ?? "") \(both?.reviews.count ?? 0)")
+                  && both?.reviews.first?.critic == "Eric Guido" && both?.critic == "Average of 2 critics",
+                  "\(both?.score ?? "") \(both?.critic ?? "") \(both?.reviews.count ?? 0)")
+            var barrel = a; barrel.id += 2; barrel.score = "90-92"; barrel.reviewDate = "2025-01-01"; barrel.articleDate = "January 2025"
+            let sameCritic = VinousSearch.combined([barrel, a], signedIn: true)
+            check("same critic bottled beats barrel", sameCritic?.reviews.count == 2 && sameCritic?.score == "93"
+                  && sameCritic?.critic == "Eric Guido (2 tastings)",
+                  "\(sameCritic?.score ?? "") \(sameCritic?.critic ?? "")")
+            let mixed = VinousSearch.combined([barrel, b, a], signedIn: true)
+            check("two critics ignore superseded barrel", mixed?.reviews.count == 3 && mixed?.score == "91.5"
+                  && mixed?.critic == "Average of 2 critics",
+                  "\(mixed?.score ?? "") \(mixed?.critic ?? "")")
             check("one review stays as it is", VinousSearch.combined([a], signedIn: true)?.score == "93"
                   && VinousSearch.combined([a], signedIn: true)?.reviews.isEmpty == true)
             check("same review twice counted once", VinousSearch.combined([a, a], signedIn: true)?.reviews.isEmpty == true)
@@ -158,7 +168,26 @@ enum SelfTest {
                                         VinousReviewItem(score: "00", critic: "B", date: "", drinkWindow: "", note: ""),
                                         VinousReviewItem(score: "92", critic: "C", date: "", drinkWindow: "", note: "")],
                                  pageWine: "", vintage: "2018", signedIn: true, usable: true)
-        check("page reviews averaged, hidden score skipped", page.found && page.score == "93" && page.reviews.count == 2, page.score)
+        check("page reviews averaged, hidden score skipped", page.found && page.score == "93" && page.reviews.count == 2
+              && page.critic == "Average of 2 critics", "\(page.score) \(page.critic)")
+        let pageBarrel = Vinous.review(from: [VinousReviewItem(score: "96", critic: "Neal Martin", date: "January 2022", drinkWindow: "", note: ""),
+                                              VinousReviewItem(score: "94-96", critic: "Neal Martin", date: "January 2021", drinkWindow: "", note: "")],
+                                       pageWine: "", vintage: "2019", signedIn: true, usable: true)
+        check("page single critic barrel-to-bottle", pageBarrel.found && pageBarrel.score == "96"
+              && pageBarrel.critic == "Neal Martin (2 tastings)" && pageBarrel.reviews.count == 2,
+              "\(pageBarrel.score) \(pageBarrel.critic)")
+        let mixedCriticsBarrel = VinousReview.headline(from: [
+            VinousReviewItem(score: "96", critic: "Neal Martin", date: "January 2022", drinkWindow: "", note: ""),
+            VinousReviewItem(score: "92-94", critic: "Antonio Galloni", date: "January 2021", drinkWindow: "", note: "")
+        ])
+        check("finished score excludes other critic barrel", mixedCriticsBarrel.score == "96" && mixedCriticsBarrel.critic == "Neal Martin",
+              "\(mixedCriticsBarrel.score) \(mixedCriticsBarrel.critic)")
+        let onlyBarrels = VinousReview.headline(from: [
+            VinousReviewItem(score: "94-96", critic: "Neal Martin", date: "January 2021", drinkWindow: "", note: ""),
+            VinousReviewItem(score: "92-94", critic: "Antonio Galloni", date: "January 2021", drinkWindow: "", note: "")
+        ])
+        check("two critics barrel-only still averaged", onlyBarrels.score == "94" && onlyBarrels.critic == "Average of 2 critics",
+              "\(onlyBarrels.score) \(onlyBarrels.critic)")
         check("year split from search", VinousSearch.splitYear("evesham wood 2024").term == "evesham wood"
               && VinousSearch.splitYear("evesham wood 2024").vintage == 2024 && VinousSearch.splitYear("monte bello").vintage == nil)
         if let monte = ridge.first {
@@ -179,16 +208,76 @@ enum SelfTest {
         let merged = PriceChecker.merge(picked + picked, [StoreOffer(store: "Astor Wines & Spirits", price: 45, vintage: "2012", bottleSize: "750ml", url: "")])
         check("offers merged without repeats", merged.count == 2)
         let tondoniaQueries = PriceChecker.queries(for: bottle("R. López de Heredia", "Viña Tondonia Reserva", 2012))
-        check("shop search words", tondoniaQueries == ["R. Lopez de Heredia Vina Tondonia Reserva", "Vina Tondonia Reserva"],
+        check("shop search words", tondoniaQueries == ["Lopez de Heredia Tondonia", "Tondonia"],
               tondoniaQueries.joined(separator: " | "))
+        let angervilleQueries = PriceChecker.queries(for: Demo.angerville)
+        check("burgundy shop queries", angervilleQueries == ["Angerville Clos des Ducs", "Clos des Ducs"],
+              angervilleQueries.joined(separator: " | "))
+        let leflaiveQueries = PriceChecker.queries(for: bottle("Domaine Leflaive", "Puligny-Montrachet Les Pucelles 1er Cru", 2019))
+        check("leflaive shop queries", leflaiveQueries == ["Leflaive Pucelles", "Pucelles"],
+              leflaiveQueries.joined(separator: " | "))
         check("zachys listings read", zachys.contains { $0.title.contains("(1.5L)") } && zachys.allSatisfy { $0.store == "Zachys" })
+        if let blanco = zachys.first(where: { $0.slug.contains("blanco") && !$0.title.localizedCaseInsensitiveContains("blanco") }),
+           let red = zachys.first(where: { $0.title.contains("2013 (750ML)") }) {
+            let blancoLine = PriceChecker.promptLine(blanco, index: 0)
+            let redLine = PriceChecker.promptLine(red, index: 1)
+            check("slug exposes blanco mismatch", blancoLine.contains("[slug: rioja-blanco-reserva-tondonia-lopez-de-heredia-2014-1-5l]"), blancoLine)
+            check("redundant slug omitted", !redLine.contains("[slug:"), redLine)
+        } else {
+            check("slug exposes blanco mismatch", false, "fixture missing")
+        }
+        let metaListing = PriceChecker.Listing(store: "Shop", title: "Monte Bello 2018", price: 245, url: "https://example.com/products/monte-bello-2018",
+                                               vendor: "Ridge Vineyards", productType: "Red Wine", slug: "monte-bello-2018")
+        let metaLine = PriceChecker.promptLine(metaListing, index: 0)
+        check("vendor and type included when non-redundant", metaLine.contains("vendor: Ridge Vineyards") && metaLine.contains("type: Red Wine"), metaLine)
+        check("pre-filter drops unrelated noise", PriceChecker.preFilter(chambers, for: bottle("Ridge Vineyards", "Monte Bello", 2018)).isEmpty)
+        check("pre-filter keeps matching producer", PriceChecker.preFilter(pjListings, for: lopez).count == 10)
         check("shop lists", PriceChecker.directShops.count == 5 && PriceChecker.searchedShops.count == 14)
 
-        // 4. The label schema is a valid structured-output schema shape.
+        // 3f. Direct shop circuit breaker and soft deadline.
+        let breaker = PriceChecker.ShopCircuitBreaker()
+        let t0 = Date(timeIntervalSince1970: 1_000_000)
+        await breaker.recordFailure("slow.example", now: t0)
+        let oneFailureSkips = await breaker.isOpen("slow.example", now: t0.addingTimeInterval(1))
+        await breaker.recordFailure("slow.example", now: t0)
+        let openNow = await breaker.isOpen("slow.example", now: t0.addingTimeInterval(60))
+        let closedLater = !(await breaker.isOpen("slow.example", now: t0.addingTimeInterval(121)))
+        check("busy shop skipped for 2 min after two refusals", !oneFailureSkips && openNow && closedLater)
+        let peters = PriceChecker.queries(for: bottle("Pierre Péters", "Cuvée de Réserve Blanc de Blancs", 2018))
+        check("cuvée shop queries keep a real name", !peters.contains("Blancs") && !peters.contains { $0.hasSuffix(" de") || $0.hasSuffix(" du") },
+              peters.joined(separator: " | "))
+        let pavillon = PriceChecker.queries(for: bottle("Château Margaux", "Pavillon Rouge du Château Margaux", 2019))
+        check("no hanging 'du' in shop queries", !pavillon.contains { $0.hasSuffix(" du") || $0.hasSuffix(" de") },
+              pavillon.joined(separator: " | "))
+        let mockShops = (0..<5).map { (name: "Shop \($0)", domain: "s\($0).example") }
+        let start = ContinuousClock.now
+        let collected = await PriceChecker.collectListings(from: mockShops, softDeadline: .milliseconds(60), minResponsesForDeadline: 3) { shop in
+            if shop.domain == "s3.example" || shop.domain == "s4.example" {
+                try? await Task.sleep(for: .seconds(5))
+                return []
+            }
+            return [PriceChecker.Listing(store: shop.name, title: "Wine", price: 50, url: "https://\(shop.domain)/p")]
+        }
+        let elapsed = ContinuousClock.now - start
+        check("soft deadline cancels stragglers", collected.count == 3 && elapsed < .seconds(1), "count=\(collected.count) elapsed=\(elapsed)")
+
+        // 4. The label schema, prompt cache block, and shrunk image payload.
         let required = LabelReader.schema["required"] as? [String] ?? []
         let properties = (LabelReader.schema["properties"] as? [String: Any])?.keys.sorted() ?? []
         check("schema lists every field as required", required.sorted() == properties)
         check("schema serialises", (try? JSONSerialization.data(withJSONObject: LabelReader.schema)) != nil)
+        let cached = Claude.cachedSystem("Test prompt")
+        let cacheControl = (cached.first?["cache_control"] as? [String: String])?["type"]
+        check("system prompt uses ephemeral cache", cached.count == 1 && cached.first?["text"] as? String == "Test prompt" && cacheControl == "ephemeral")
+        let bigFormat = UIGraphicsImageRendererFormat.default()
+        bigFormat.scale = 1
+        let bigImage = UIGraphicsImageRenderer(size: CGSize(width: 2400, height: 1800), format: bigFormat).image { ctx in
+            UIColor.white.setFill()
+            ctx.fill(CGRect(x: 0, y: 0, width: 2400, height: 1800))
+        }
+        let preparedImage = LabelReader.prepared(bigImage).flatMap(UIImage.init(data:))
+        check("prepared photo shrunk to 1152", preparedImage?.size.width == 1152 && preparedImage?.size.height == 864,
+              preparedImage.map { "\($0.size.width)x\($0.size.height)" } ?? "nil")
 
         // 5. Saving: add to cellar, open one of two bottles, it appears in Tasted.
         let store = try? ModelContainer(for: Wine.self, configurations: ModelConfiguration(isStoredInMemoryOnly: true))

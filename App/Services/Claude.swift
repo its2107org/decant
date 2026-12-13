@@ -62,6 +62,11 @@ enum Claude {
 
     // MARK: - Calls
 
+    /// Wraps a system prompt in an ephemeral cache block so multi-bottle sessions reuse it.
+    static func cachedSystem(_ text: String) -> [[String: Any]] {
+        [["type": "text", "text": text, "cache_control": ["type": "ephemeral"]]]
+    }
+
     /// Asks for an answer in a fixed JSON shape and decodes it.
     static func structured<T: Decodable>(_ type: T.Type, model: String, system: String, content: [[String: Any]],
                                          schema: [String: Any], effort: String = "medium",
@@ -69,7 +74,7 @@ enum Claude {
         let body: [String: Any] = [
             "model": model,
             "max_tokens": maxTokens,
-            "system": system,
+            "system": cachedSystem(system),
             "messages": [["role": "user", "content": content]],
             "output_config": [
                 "effort": effort,
@@ -101,7 +106,7 @@ enum Claude {
         let body: [String: Any] = [
             "model": sonnet,
             "max_tokens": 16000,
-            "system": system,
+            "system": cachedSystem(system),
             "tools": [tool],
             "messages": [["role": "user", "content": prompt]],
             "output_config": ["effort": effort]
