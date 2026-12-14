@@ -295,6 +295,15 @@ enum SelfTest {
             let all = (try? context.fetch(FetchDescriptor<Wine>())) ?? []
             check("open a bottle", all.count == 2 && all.contains { $0.status == .tasted && $0.myScore == 95 }
                   && all.contains { $0.status == .cellar && $0.bottles == 1 })
+
+            // 5b. Deleting one wine on its own, then editing and saving another, works and sticks.
+            let deleted = context.deleteOnly(tasted)
+            wine.notes = "after delete"
+            var savedAfter = true
+            do { try context.save() } catch { savedAfter = false }
+            let fresh = (try? ModelContext(store).fetch(FetchDescriptor<Wine>())) ?? []
+            check("delete on its own, then save", deleted && savedAfter && fresh.count == 1
+                  && fresh.first?.notes == "after delete", "\(deleted) \(savedAfter) \(fresh.count)")
         } else {
             check("open a bottle", false, "couldn't make a store")
         }
