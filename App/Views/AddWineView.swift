@@ -62,6 +62,7 @@ struct AddWineView: View {
         .onDisappear {
             if !savedOK, let draft, draft.modelContext != nil, !draft.isDeleted {
                 context.delete(draft)
+                try? context.save()
             }
         }
     }
@@ -118,7 +119,8 @@ struct AddWineView: View {
             if let review = newLookup.vinous.value, review.found, let draft, !draft.isDeleted, draft.vinousScore.isEmpty,
                draft.vinousCheckedAt == nil, draft.identityKey == key, lookup === newLookup {
                 draft.applyVinous(review)
-                try? draft.modelContext?.save()
+                // Only a wine already saved is saved again; one still being edited is saved by Save.
+                if savedOK { try? draft.modelContext?.save() }
             }
         }
     }
