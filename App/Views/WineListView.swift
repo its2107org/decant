@@ -122,11 +122,7 @@ struct WineListView: View {
             .confirmationDialog("Delete this wine?", isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }),
                                 titleVisibility: .visible, presenting: deleting) { wine in
                 Button("Delete", role: .destructive) {
-                    context.delete(wine)
-                    if (try? context.save()) == nil {
-                        context.rollback()
-                        deleteFailed = true
-                    }
+                    if !context.deleteOnly(wine) { deleteFailed = true }
                     deleting = nil
                 }
             } message: { wine in

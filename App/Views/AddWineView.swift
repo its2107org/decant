@@ -26,6 +26,7 @@ struct AddWineView: View {
     @State private var draft: Wine?
     @State private var typed = ""
     @State private var saving = false
+    @State private var savedOK = false
     @State private var saveFailed = false
     @FocusState private var typing: Bool
 
@@ -38,10 +39,6 @@ struct AddWineView: View {
                     ToolbarItem(placement: .cancellationAction) {
                         Button("Cancel", role: .cancel) {
                             // A wine whose save failed is still waiting in the list's storage: take it out.
-                            if let draft, draft.modelContext != nil, !draft.isDeleted {
-                                context.delete(draft)
-                                try? context.save()
-                            }
                             dismiss()
                         }
                     }
@@ -60,6 +57,12 @@ struct AddWineView: View {
         }
         .onAppear {
             if case .photo(let image) = source, lookup == nil { start(WineLookup(photo: image)) }
+        }
+        // However the sheet closes, a wine that wasn't saved never stays behind to be saved later.
+        .onDisappear {
+            if !savedOK, let draft, draft.modelContext != nil, !draft.isDeleted {
+                context.delete(draft)
+            }
         }
     }
 
@@ -133,6 +136,7 @@ struct AddWineView: View {
             saveFailed = true
             return
         }
+        savedOK = true
         dismiss()
     }
 }

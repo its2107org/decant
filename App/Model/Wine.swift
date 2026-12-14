@@ -251,3 +251,22 @@ final class Wine {
         return w
     }
 }
+
+extension ModelContext {
+    /// Deletes one wine in a separate step of its own, so a failed delete never undoes other unsaved edits.
+    /// Returns false if it couldn't be deleted.
+    @MainActor
+    func deleteOnly(_ wine: Wine) -> Bool {
+        let own = ModelContext(container)
+        guard let copy = own.model(for: wine.persistentModelID) as? Wine else { return false }
+        own.delete(copy)
+        do {
+            try own.save()
+        } catch {
+            return false
+        }
+        // This screen's copy goes too (the change is already saved).
+        if !wine.isDeleted { delete(wine) }
+        return true
+    }
+}

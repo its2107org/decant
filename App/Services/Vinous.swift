@@ -71,7 +71,8 @@ enum Vinous {
         if review.score.isEmpty, signedIn || rememberedSignIn, let page = URL(string: review.url) {
             // The search gave the right page but not the score; read the page itself with the owner's sign-in.
             let text = try await PageReader.text(of: page)
-            var fromPage = try await extract(from: text, wine: wine, trustPage: true)
+            // Claude must agree the page is this exact wine (the search can point at a near-namesake).
+            var fromPage = try await extract(from: text, wine: wine, trustPage: false)
             // The page itself says whether the sign-in still works.
             rememberedSignIn = fromPage.signedIn
             // The page can list other vintages too; never stamp another vintage's score on this bottle.

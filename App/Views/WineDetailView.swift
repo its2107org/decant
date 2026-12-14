@@ -56,7 +56,13 @@ struct WineDetailView: View {
             ToolbarItem(placement: .topBarTrailing) {
                 Menu {
                     if wine.status == .tasted {
-                        Button { wine.status = .cellar; save() } label: { Label("Move to Cellar", systemImage: "square.stack.3d.up") }
+                        Button {
+                            wine.status = .cellar
+                            do { try context.save() } catch {
+                                wine.status = .tasted
+                                problem = "Couldn't move it just now. Try again in a moment."
+                            }
+                        } label: { Label("Move to Cellar", systemImage: "square.stack.3d.up") }
                     }
                     Button(role: .destructive) { confirmDelete = true } label: { Label("Delete", systemImage: "trash") }
                 } label: {
@@ -66,12 +72,9 @@ struct WineDetailView: View {
         }
         .confirmationDialog("Delete this wine?", isPresented: $confirmDelete, titleVisibility: .visible) {
             Button("Delete", role: .destructive) {
-                context.delete(wine)
-                do {
-                    try context.save()
+                if context.deleteOnly(wine) {
                     dismiss()
-                } catch {
-                    context.rollback()
+                } else {
                     problem = "Couldn't delete it just now. Try again in a moment."
                 }
             }

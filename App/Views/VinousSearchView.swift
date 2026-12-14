@@ -170,6 +170,11 @@ struct VinousResultSheet: View {
             .sheet(item: $page) { page in
                 VinousBrowserSheet(start: page.url)
             }
+            .alert("Couldn't add it", isPresented: $saveFailed) {
+                Button("OK", role: .cancel) {}
+            } message: {
+                Text("The wine wasn't saved. Try again in a moment.")
+            }
         }
     }
 
@@ -212,11 +217,6 @@ struct VinousResultSheet: View {
         }
         .buttonStyle(.borderedProminent)
         .disabled(saved != nil)
-        .alert("Couldn't add it", isPresented: $saveFailed) {
-            Button("OK", role: .cancel) {}
-        } message: {
-            Text("The wine wasn't saved. Try again in a moment.")
-        }
         .sensoryFeedback(.success, trigger: saved)
     }
 }
