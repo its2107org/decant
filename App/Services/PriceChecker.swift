@@ -93,7 +93,7 @@ enum PriceChecker {
         report.low = nil
         report.high = nil
         report.typical = nil
-        return tidy(report, vintage: wine.vintage)
+        return tidy(report, vintage: wine.vintage, bottleML: wine.bottleSizeML ?? 750)
     }
 
     /// Puts both halves together, dropping a shop's second listing of the same bottle at the same price.
@@ -526,18 +526,53 @@ enum PriceChecker {
     }
 
     /// Fills in missing figures from the offers and drops anything that isn't a real price.
-    static func tidy(_ report: PriceReport, vintage: Int?) -> PriceReport {
+    /// The bottle size an offer is for, in ml ("1.5L", "Magnum", "375ml"); nil when it doesn't say.
+    static func millilitres(_ text: String) -> Int? {
+        let t = text.lowercased().replacingOccurrences(of: " ", with: "")
+        if t.isEmpty { return nil }
+        if t.contains("magnum") { return 1500 }
+        if t.contains("half") { return 375 }
+        if let r = t.range(of: #"[0-9]+(\.[0-9]+)?"#, options: .regularExpression), let n = Double(t[r]) {
+            if t.contains("ml") { return Int(n) }
+            if t.contains("cl") { return Int(n * 10) }
+            if t.contains("l") { return Int(n * 1000) }
+            return n > 20 ? Int(n) : Int(n * 1000)
+        }
+        return nil
+    }
+
+    /// Fills in missing figures from the offers and drops anything that isn't a real price. The low, high and
+    /// typical prices only ever come from this bottle size and vintage: other sizes or years are listed but
+    /// never set the price (a magnum isn't "overpriced" next to a 750ml).
+    static func tidy(_ report: PriceReport, vintage: Int?, bottleML: Int = 750) -> PriceReport {
         var r = report
-        r.offers = r.offers.filter { $0.price > 0 && !$0.store.isEmpty }.sorted { $0.price < $1.price }
-        let exact = r.offers.filter { offer in
-            guard let vintage else { return true }
-            return offer.vintage.isEmpty || offer.vintage.contains(String(vintage))
-        }.filter { $0.bottleSize.isEmpty || $0.bottleSize.contains("750") }
-        let pool = (exact.isEmpty ? r.offers : exact).map(\.price).sorted()
-        if !pool.isEmpty {
-            if r.low == nil { r.low = pool.first }
-            if r.high == nil { r.high = pool.last }
-            if r.typical == nil { r.typical = pool[pool.count / 2] }
+        r.offers = r.offers.filter { offer in
+            guard offer.price > 0, !offer.store.isEmpty else { return false }
+            // Links only to real web pages.
+            if !offer.url.isEmpty {
+                guard let url = URL(string: offer.url), ["http", "https"].contains(url.scheme?.lowercased() ?? "") else { return false }
+            }
+            return true
+        }.sorted { $0.price < $1.price }
+        let comparable = r.offers.filter { offer in
+            let sameYear = vintage.map { offer.vintage.contains(String($0)) }
+                ?? (offer.vintage.isEmpty || offer.vintage.lowercased().contains("nv"))
+            let sameSize = (millilitres(offer.bottleSize) ?? 750) == bottleML
+            return sameYear && sameSize
+        }
+        let pool = comparable.map(\.price).sorted()
+        // Figures Claude gave are replaced by ones worked out from comparable offers only.
+        r.low = pool.first
+        r.high = pool.last
+        if pool.isEmpty {
+            r.typical = nil
+            if !r.offers.isEmpty && r.note.isEmpty {
+                r.note = "No shop lists this exact bottle and year, so there's no typical price; other sizes or years are listed."
+            }
+        } else if pool.count % 2 == 1 {
+            r.typical = pool[pool.count / 2]
+        } else {
+            r.typical = (pool[pool.count / 2 - 1] + pool[pool.count / 2]) / 2
         }
         return r
     }

@@ -25,6 +25,8 @@ struct AddWineView: View {
     @State private var lookup: WineLookup?
     @State private var draft: Wine?
     @State private var typed = ""
+    @State private var saving = false
+    @State private var saveFailed = false
     @FocusState private var typing: Bool
 
     var body: some View {
@@ -39,9 +41,14 @@ struct AddWineView: View {
                     if let draft {
                         ToolbarItem(placement: .confirmationAction) {
                             Button("Save") { save(draft) }
-                                .disabled(draft.producer.isEmpty && draft.name.isEmpty)
+                                .disabled((draft.producer.isEmpty && draft.name.isEmpty) || saving)
                         }
                     }
+                }
+                .alert("Couldn't save", isPresented: $saveFailed) {
+                    Button("OK", role: .cancel) {}
+                } message: {
+                    Text("The wine wasn't added. Everything you typed is still here, so try Save again.")
                 }
         }
         .onAppear {
@@ -94,10 +101,12 @@ struct AddWineView: View {
             await newLookup.read()
             guard newLookup.phase == .read else { return }
             draft = newLookup.makeWine(status: status)
-            // Look up the Vinous score in the background; it's added to the wine when it arrives.
+            let key = draft?.identityKey
+            // Look up the Vinous score in the background; it's added to the wine when it arrives (only if it
+            // is still the same bottle: not if the name or year was corrected meanwhile).
             await newLookup.lookUpVinous()
             if let review = newLookup.vinous.value, review.found, let draft, !draft.isDeleted, draft.vinousScore.isEmpty,
-               draft.vinousCheckedAt == nil {
+               draft.vinousCheckedAt == nil, draft.identityKey == key, lookup === newLookup {
                 draft.applyVinous(review)
                 try? draft.modelContext?.save()
             }
@@ -105,9 +114,19 @@ struct AddWineView: View {
     }
 
     private func save(_ wine: Wine) {
+        guard !saving else { return }
+        saving = true
         if status == .tasted, wine.drankOn == nil { wine.drankOn = Date() }
         context.insert(wine)
-        try? context.save()
+        do {
+            try context.save()
+        } catch {
+            // Not saved: stay here with everything typed, and say so.
+            context.delete(wine)
+            saving = false
+            saveFailed = true
+            return
+        }
         dismiss()
     }
 }

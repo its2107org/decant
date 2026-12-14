@@ -124,7 +124,11 @@ final class WineLookup {
     /// The Scan screen saved this lookup's wine; results that arrive later are added to it.
     func markSaved(_ wine: Wine) {
         savedWine = wine
+        savedKey = wine.identityKey
     }
+
+    /// Which bottle the saved wine was when it was saved: results go to it only while it still is.
+    private var savedKey: String?
 
     /// A score picked by hand on Vinous: shown here and added to the saved wine.
     func setVinous(_ review: VinousReview) {
@@ -137,7 +141,8 @@ final class WineLookup {
 
     /// The saved wine, unless it has since been deleted.
     private var liveSavedWine: Wine? {
-        guard let savedWine, !savedWine.isDeleted, savedWine.modelContext != nil else { return nil }
+        guard let savedWine, !savedWine.isDeleted, savedWine.modelContext != nil,
+              savedWine.identityKey == savedKey else { return nil }
         return savedWine
     }
 }

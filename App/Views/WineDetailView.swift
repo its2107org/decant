@@ -14,6 +14,7 @@ struct WineDetailView: View {
     @State private var checkingVinous = false
     @State private var problem: String?
     @State private var vinousPage: VinousPage?
+    @State private var keyWhenEditing = ""
 
     var body: some View {
         ScrollView {
@@ -50,7 +51,7 @@ struct WineDetailView: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
-                Button("Edit") { editing = true }
+                Button("Edit") { keyWhenEditing = wine.identityKey; editing = true }
             }
             ToolbarItem(placement: .topBarTrailing) {
                 Menu {
@@ -66,10 +67,19 @@ struct WineDetailView: View {
         .confirmationDialog("Delete this wine?", isPresented: $confirmDelete, titleVisibility: .visible) {
             Button("Delete", role: .destructive) {
                 context.delete(wine)
+                save()
                 dismiss()
             }
         }
-        .sheet(isPresented: $editing) {
+        .sheet(isPresented: $editing, onDismiss: {
+            // Corrected to a different bottle: the old prices and score were for the other one.
+            if wine.identityKey != keyWhenEditing, !keyWhenEditing.isEmpty,
+               wine.nycCheckedAt != nil || !wine.vinousScore.isEmpty {
+                wine.clearLookups()
+                problem = "You changed which wine this is, so the prices and score found for the old one were removed. Tap Refresh to look them up for this one."
+            }
+            save()
+        }) {
             NavigationStack {
                 WineEditor(wine: wine)
                     .navigationTitle("Edit")
@@ -260,12 +270,27 @@ struct WineDetailView: View {
 
     // MARK: - Actions
 
+    /// Still the same bottle, still saved: results that arrive late only go to the wine they were for.
+    private func stillSame(_ key: String) -> Bool {
+        !wine.isDeleted && wine.modelContext != nil && wine.identityKey == key
+    }
+
+    private func save() {
+        do { try context.save() } catch {
+            problem = "Couldn't save just now: \(error.localizedDescription)"
+        }
+    }
+
     private func checkPrices() async {
         checkingPrices = true
         problem = nil
         defer { checkingPrices = false }
+        let key = wine.identityKey
         do {
-            wine.applyPrices(try await PriceChecker.check(wine.details))
+            let report = try await PriceChecker.check(wine.details)
+            guard stillSame(key) else { return }
+            wine.applyPrices(report)
+            save()
         } catch {
             problem = error.localizedDescription
         }
@@ -275,19 +300,24 @@ struct WineDetailView: View {
         checkingVinous = true
         problem = nil
         defer { checkingVinous = false }
+        let key = wine.identityKey
+        let checkedBefore = wine.vinousCheckedAt
         do {
             let review = try await Vinous.lookup(wine.details)
+            // Corrected, deleted, or a score picked by hand meanwhile: that wins.
+            guard stillSame(key), wine.vinousCheckedAt == checkedBefore else { return }
             let hadReview = !wine.vinousScore.isEmpty
             if review.found && (!review.score.isEmpty || !hadReview) {
                 wine.applyVinous(review)
-            } else if hadReview && (review.found || !review.signedIn || !Vinous.rememberedSignIn) {
-                // Never wipe a saved review because this refresh couldn't see it (usually a lapsed sign-in).
-                problem = "Couldn't refresh from Vinous, so your saved review is kept. Check you're signed in to Vinous in Settings."
-            } else {
-                wine.clearVinous()
-                if !review.signedIn || !Vinous.rememberedSignIn {
-                    problem = "Couldn't read a Vinous score. Check you're signed in to Vinous in Settings, or tap Open on Vinous."
-                }
+                save()
+            } else if hadReview {
+                // A saved review is never removed by a refresh that didn't find it (a lapsed sign-in, a
+                // changed page, or a review picked by hand that search can't see).
+                problem = review.signedIn && Vinous.rememberedSignIn
+                    ? "Vinous didn't find a newer review, so your saved one is kept."
+                    : "Couldn't refresh from Vinous, so your saved review is kept. Check you're signed in to Vinous in Settings."
+            } else if !review.signedIn || !Vinous.rememberedSignIn {
+                problem = "Couldn't read a Vinous score. Check you're signed in to Vinous in Settings, or tap Open on Vinous."
             }
         } catch {
             problem = error.localizedDescription
@@ -310,6 +340,7 @@ struct OpenBottleSheet: View {
     @State private var score: Int? = nil
     @State private var notes = ""
     @State private var date = Date()
+    @State private var saveFailed = false
 
     var body: some View {
         NavigationStack {
@@ -332,6 +363,11 @@ struct OpenBottleSheet: View {
                     }
                 }
             }
+            .alert("Couldn't save", isPresented: $saveFailed) {
+                Button("OK", role: .cancel) {}
+            } message: {
+                Text("Nothing was changed. Try again in a moment.")
+            }
             .navigationTitle("Opened it")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -351,10 +387,19 @@ struct OpenBottleSheet: View {
             tasted = wine
             wine.status = .tasted
         }
-        tasted.myScore = score
+        // Never blank out a score already given, or replace notes already written: new notes are added.
+        if let score { tasted.myScore = score }
         tasted.drankOn = date
-        if !notes.isEmpty { tasted.notes = notes }
-        try? context.save()
+        if !notes.isEmpty {
+            tasted.notes = tasted.notes.isEmpty ? notes : tasted.notes + "\n\n" + notes
+        }
+        do {
+            try context.save()
+        } catch {
+            context.rollback()
+            saveFailed = true
+            return
+        }
         dismiss()
         onDone()
     }

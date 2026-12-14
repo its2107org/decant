@@ -109,7 +109,10 @@ enum VinousSearch {
     static func exactMatches(_ entries: [Entry], wine: WineDetails) -> [Entry] {
         let bottle = key(producer: wine.producer, wine: wine.name)
         guard !bottle.isEmpty else { return [] }
-        return entries.filter { $0.key == bottle }
+        // Same words and, where both say, the same colour (a producer's red and white of the same name are
+        // different wines).
+        let style = WineStyle(loose: wine.style)
+        return entries.filter { $0.key == bottle && sameColour(style, WineStyle(loose: $0.color)) }
     }
 
     /// All the reviews of one wine and vintage in one answer: every scored review listed newest first,
@@ -138,11 +141,17 @@ enum VinousSearch {
         return review
     }
 
-    /// Search results gathered into one row per wine and vintage.
+    /// Colours agree, or one of them isn't known.
+    static func sameColour(_ a: WineStyle, _ b: WineStyle) -> Bool {
+        a == .other || b == .other || a == b
+    }
+
+    /// Search results gathered into one row per wine, colour and vintage.
     static func grouped(_ entries: [Entry]) -> [[Entry]] {
         var groups: [[Entry]] = []
         for e in entries {
-            if let i = groups.firstIndex(where: { $0[0].key == e.key && $0[0].vintage == e.vintage }) { groups[i].append(e) }
+            if let i = groups.firstIndex(where: { $0[0].key == e.key && $0[0].vintage == e.vintage
+                && WineStyle(loose: $0[0].color) == WineStyle(loose: e.color) }) { groups[i].append(e) }
             else { groups.append([e]) }
         }
         return groups

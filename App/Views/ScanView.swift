@@ -121,6 +121,8 @@ struct ScanResultView: View {
     @State private var shelfPrice: Double? = Demo.shelfPrice
     @State private var saved: WineStatus?
     @State private var vinousPage: VinousPage?
+    @State private var saveProblem: String?
+    @AppStorage("autoPrices") private var autoPrices = true
     @FocusState private var priceFocused: Bool
 
     var body: some View {
@@ -128,7 +130,7 @@ struct ScanResultView: View {
             VStack(spacing: 16) {
                 switch lookup.phase {
                 case .reading, .failed:
-                    ReadingView(lookup: lookup, tryAgain: { Task { await lookup.runAll(prices: true) } }, startOver: scanAgain)
+                    ReadingView(lookup: lookup, tryAgain: { Task { await lookup.runAll(prices: autoPrices) } }, startOver: scanAgain)
                         .frame(minHeight: 480)
                 case .read:
                     if let details = lookup.details {
@@ -284,9 +286,14 @@ struct ScanResultView: View {
     }
 
     private var saveButtons: some View {
-        HStack(spacing: 12) {
-            saveButton(.cellar, title: "Add to Cellar", icon: "square.stack.3d.up")
-            saveButton(.tasted, title: "Drinking it", icon: "wineglass")
+        VStack(spacing: 8) {
+            HStack(spacing: 12) {
+                saveButton(.cellar, title: "Add to Cellar", icon: "square.stack.3d.up")
+                saveButton(.tasted, title: "Drinking it", icon: "wineglass")
+            }
+            if let saveProblem {
+                Label(saveProblem, systemImage: "exclamationmark.triangle").font(.footnote).foregroundStyle(.red)
+            }
         }
     }
 
@@ -295,7 +302,15 @@ struct ScanResultView: View {
             let wine = lookup.makeWine(status: status)
             if let shelfPrice, shelfPrice > 0 { wine.pricePaid = shelfPrice }
             context.insert(wine)
-            try? context.save()
+            do {
+                try context.save()
+            } catch {
+                // Not saved: say so and leave the buttons to try again.
+                context.delete(wine)
+                saveProblem = "Couldn't add it just now. Try again in a moment."
+                return
+            }
+            saveProblem = nil
             lookup.markSaved(wine)
             withAnimation { saved = status }
         } label: {

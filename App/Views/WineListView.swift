@@ -46,6 +46,7 @@ enum WineSort: String, CaseIterable, Identifiable {
 }
 
 struct WineListView: View {
+    @State private var deleting: Wine?
     let status: WineStatus
 
     @Query(sort: \Wine.createdAt, order: .reverse) private var allWines: [Wine]
@@ -80,7 +81,8 @@ struct WineListView: View {
         case .recent:
             return wines.sorted { ($0.drankOn ?? $0.createdAt) > ($1.drankOn ?? $1.createdAt) }
         case .myScore: return wines.sorted { desc($0.myScore.map(Double.init), $1.myScore.map(Double.init)) }
-        case .vinous: return wines.sorted { desc($0.vinousSortValue, $1.vinousSortValue) }
+        // Sorted by the score shown in the list (not one for another vintage).
+        case .vinous: return wines.sorted { desc(Wine.scoreValue($0.listVinousScore), Wine.scoreValue($1.listVinousScore)) }
         case .vintage: return wines.sorted { ($0.vintage ?? 0) > ($1.vintage ?? 0) }
         case .price: return wines.sorted { desc($0.pricePaid ?? $0.nycTypical, $1.pricePaid ?? $1.nycTypical) }
         case .producer, .grape, .region, .country, .style:
@@ -116,6 +118,16 @@ struct WineListView: View {
             .navigationDestination(for: Wine.self) { WineDetailView(wine: $0) }
             .searchable(text: $search, prompt: "Producer, grape, region…")
             .toolbar { toolbarItems }
+            .confirmationDialog("Delete this wine?", isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }),
+                                titleVisibility: .visible, presenting: deleting) { wine in
+                Button("Delete", role: .destructive) {
+                    context.delete(wine)
+                    try? context.save()
+                    deleting = nil
+                }
+            } message: { wine in
+                Text("\(wine.title) and its notes will be removed.")
+            }
             .sheet(item: $adding) { source in
                 AddWineView(source: source, status: status)
             }
@@ -179,9 +191,10 @@ struct WineListView: View {
         NavigationLink(value: wine) {
             WineRow(wine: wine)
         }
-        .swipeActions(edge: .trailing) {
+        // Asks first (a record can hold many bottles and their notes); no full swipe.
+        .swipeActions(edge: .trailing, allowsFullSwipe: false) {
             Button(role: .destructive) {
-                context.delete(wine)
+                deleting = wine
             } label: {
                 Label("Delete", systemImage: "trash")
             }

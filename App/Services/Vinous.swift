@@ -119,8 +119,12 @@ enum Vinous {
         return VinousSearch.entries(from: data)
     }
 
+    /// Asks Vinous whether the saved sign-in still works. A clear "no" (401/403) also forgets it, so the
+    /// app stops saying "Signed in" once it has lapsed; no answer at all (offline) leaves it as it was.
     private static func sessionIsSignedIn() async -> Bool {
-        (try? await get("/api/v2/sessions/current", []))?.1 == 200
+        guard let status = (try? await get("/api/v2/sessions/current", []))?.1 else { return false }
+        if status == 401 || status == 403 { rememberedSignIn = false }
+        return status == 200
     }
 
     /// Calls Vinous with the sign-in the owner made in Decant's Vinous browser.
@@ -130,7 +134,11 @@ enum Vinous {
         var request = URLRequest(url: c.url!, timeoutInterval: 30)
         request.setValue("application/json", forHTTPHeaderField: "Accept")
         let cookies = await WKWebsiteDataStore.default().httpCookieStore.allCookies()
-            .filter { $0.domain.hasSuffix("vinous.com") }
+            .filter { cookie in
+                let domain = cookie.domain.trimmingCharacters(in: CharacterSet(charactersIn: "."))
+                return (domain == "vinous.com" || domain.hasSuffix(".vinous.com"))
+                    && (cookie.expiresDate.map { $0 > Date() } ?? true)
+            }
         for (field, value) in HTTPCookie.requestHeaderFields(with: cookies) {
             request.setValue(value, forHTTPHeaderField: field)
         }

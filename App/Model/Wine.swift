@@ -27,9 +27,16 @@ enum WineStyle: String, Codable, CaseIterable, Identifiable {
     }
 
     init(loose text: String?) {
-        let t = (text ?? "").lowercased()
-        if t.contains("ros") { self = .rose }
-        else if t.contains("spark") || t.contains("champ") { self = .sparkling }
+        let t = (text ?? "").lowercased().folding(options: .diacriticInsensitive, locale: nil)
+        // Sparkling first ("sparkling rosé" is sparkling); whole words, so "Rossese" isn't rosé.
+        let words = Set(t.split { !$0.isLetter }.map(String.init))
+        if t.contains("spark") || t.contains("champ") || words.contains("cava") || words.contains("prosecco") || words.contains("cremant") { self = .sparkling }
+        else if !words.isDisjoint(with: ["rose", "rosato", "rosado"]) { self = .rose }
+        else if t.contains("fortified") || words.contains("port") || words.contains("sherry") || words.contains("madeira") { self = .fortified }
+        else if t.contains("sweet") || t.contains("dessert") { self = .sweet }
+        else if words.contains("orange") { self = .orange }
+        else if words.contains("white") || words.contains("blanc") || words.contains("bianco") { self = .white }
+        else if words.contains("red") || words.contains("rouge") || words.contains("rosso") || words.contains("tinto") { self = .red }
         else { self = WineStyle(rawValue: t) ?? .other }
     }
 }
@@ -173,6 +180,26 @@ final class Wine {
         vinousVintage = v.vintage
         vinousReviews = v.reviews
         vinousCheckedAt = Date()
+    }
+
+    /// Which bottle this is (what prices and scores are looked up for). If it changes, results found for the
+    /// old identity no longer belong to this wine.
+    var identityKey: String {
+        [producer, name, vintage.map(String.init) ?? "NV", styleRaw, appellation, String(bottleSizeML)]
+            .map { $0.lowercased().trimmingCharacters(in: .whitespaces) }
+            .joined(separator: "|")
+    }
+
+    /// Forgets prices and the critic score found for what this wine used to be (it was corrected to
+    /// another bottle). The owner's own details (what was paid, notes, score) stay.
+    func clearLookups() {
+        nycLow = nil
+        nycHigh = nil
+        nycTypical = nil
+        nycOffers = []
+        nycCheckedAt = nil
+        clearVinous()
+        vinousCheckedAt = nil
     }
 
     /// Forgets a Vinous score (for example when a fresh look-up finds it was for a different wine).
