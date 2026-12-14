@@ -120,6 +120,7 @@ struct VinousResultSheet: View {
     @Environment(\.modelContext) private var context
     @State private var page: VinousPage?
     @State private var saved: WineStatus?
+    @State private var saveFailed = false
 
     private var first: VinousSearch.Entry { entries[0] }
     private var review: VinousReview? { VinousSearch.combined(entries, signedIn: signedIn) }
@@ -184,14 +185,21 @@ struct VinousResultSheet: View {
             if let review, review.found { wine.applyVinous(review) }
             if status == .tasted { wine.drankOn = Date() }
             context.insert(wine)
-            try? context.save()
+            do {
+                try context.save()
+            } catch {
+                context.delete(wine)
+                saveFailed = true
+                return
+            }
             withAnimation { saved = status }
+            let key = wine.identityKey
             if review?.found != true {
                 // The results had no score (for example when signed out); look it up properly.
                 Task {
                     if let found = try? await Vinous.lookup(wine.details), found.found,
                        !wine.isDeleted, wine.modelContext != nil, wine.vinousScore.isEmpty,
-                       wine.vinousCheckedAt == nil {
+                       wine.vinousCheckedAt == nil, wine.identityKey == key {
                         wine.applyVinous(found)
                         try? context.save()
                     }
@@ -204,6 +212,11 @@ struct VinousResultSheet: View {
         }
         .buttonStyle(.borderedProminent)
         .disabled(saved != nil)
+        .alert("Couldn't add it", isPresented: $saveFailed) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text("The wine wasn't saved. Try again in a moment.")
+        }
         .sensoryFeedback(.success, trigger: saved)
     }
 }

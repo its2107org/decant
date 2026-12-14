@@ -185,7 +185,8 @@ final class Wine {
     /// Which bottle this is (what prices and scores are looked up for). If it changes, results found for the
     /// old identity no longer belong to this wine.
     var identityKey: String {
-        [producer, name, vintage.map(String.init) ?? "NV", styleRaw, appellation, String(bottleSizeML)]
+        [producer, name, vintage.map(String.init) ?? "NV", styleRaw, appellation, classification, region, country,
+         String(bottleSizeML)]
             .map { $0.lowercased().trimmingCharacters(in: .whitespaces) }
             .joined(separator: "|")
     }
@@ -246,6 +247,7 @@ final class Wine {
         w.nycOffersData = nycOffersData
         w.nycCheckedAt = nycCheckedAt
         w.labelPhoto = labelPhoto
+        w.notes = notes
         return w
     }
 }

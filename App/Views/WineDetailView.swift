@@ -56,7 +56,7 @@ struct WineDetailView: View {
             ToolbarItem(placement: .topBarTrailing) {
                 Menu {
                     if wine.status == .tasted {
-                        Button { wine.status = .cellar } label: { Label("Move to Cellar", systemImage: "square.stack.3d.up") }
+                        Button { wine.status = .cellar; save() } label: { Label("Move to Cellar", systemImage: "square.stack.3d.up") }
                     }
                     Button(role: .destructive) { confirmDelete = true } label: { Label("Delete", systemImage: "trash") }
                 } label: {
@@ -67,8 +67,13 @@ struct WineDetailView: View {
         .confirmationDialog("Delete this wine?", isPresented: $confirmDelete, titleVisibility: .visible) {
             Button("Delete", role: .destructive) {
                 context.delete(wine)
-                save()
-                dismiss()
+                do {
+                    try context.save()
+                    dismiss()
+                } catch {
+                    context.rollback()
+                    problem = "Couldn't delete it just now. Try again in a moment."
+                }
             }
         }
         .sheet(isPresented: $editing, onDismiss: {
@@ -95,6 +100,7 @@ struct WineDetailView: View {
         .sheet(item: $vinousPage) { page in
             VinousBrowserSheet(start: page.url, wine: wine.details) { review in
                 wine.applyVinous(review)
+                save()
             }
         }
     }
@@ -200,8 +206,10 @@ struct WineDetailView: View {
                 }
                 OffersList(offers: wine.nycOffers)
             } else if !checkingPrices {
-                Text(wine.nycCheckedAt == nil ? "Not checked yet." : "No New York prices found.")
+                Text(wine.nycCheckedAt == nil ? "Not checked yet."
+                     : wine.nycOffers.isEmpty ? "No New York prices found." : "No New York price for this exact bottle and year.")
                     .foregroundStyle(.secondary)
+                if !wine.nycOffers.isEmpty { OffersList(offers: wine.nycOffers) }
             }
             if let checked = wine.nycCheckedAt {
                 Footnote(text: "Checked \(checked.formatted(.relative(presentation: .named)))")
@@ -318,6 +326,10 @@ struct WineDetailView: View {
                     : "Couldn't refresh from Vinous, so your saved review is kept. Check you're signed in to Vinous in Settings."
             } else if !review.signedIn || !Vinous.rememberedSignIn {
                 problem = "Couldn't read a Vinous score. Check you're signed in to Vinous in Settings, or tap Open on Vinous."
+            } else {
+                // Signed in and Vinous has no review of this one: say so instead of "Not looked up yet".
+                wine.vinousCheckedAt = Date()
+                save()
             }
         } catch {
             problem = error.localizedDescription
@@ -341,6 +353,7 @@ struct OpenBottleSheet: View {
     @State private var notes = ""
     @State private var date = Date()
     @State private var saveFailed = false
+    @State private var saving = false
 
     var body: some View {
         NavigationStack {
@@ -372,12 +385,16 @@ struct OpenBottleSheet: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel", role: .cancel) { dismiss() } }
-                ToolbarItem(placement: .confirmationAction) { Button("Save", action: save) }
+                ToolbarItem(placement: .confirmationAction) { Button("Save", action: save).disabled(saving) }
             }
         }
     }
 
     private func save() {
+        guard !saving else { return }
+        saving = true
+        // What this changes, so a failed save puts back only this (nothing else being edited).
+        let before = (bottles: wine.bottles, status: wine.status, score: wine.myScore, drank: wine.drankOn, notes: wine.notes)
         let tasted: Wine
         if wine.bottles > 1 {
             wine.bottles -= 1
@@ -396,7 +413,13 @@ struct OpenBottleSheet: View {
         do {
             try context.save()
         } catch {
-            context.rollback()
+            if tasted !== wine { context.delete(tasted) }
+            wine.bottles = before.bottles
+            wine.status = before.status
+            wine.myScore = before.score
+            wine.drankOn = before.drank
+            wine.notes = before.notes
+            saving = false
             saveFailed = true
             return
         }

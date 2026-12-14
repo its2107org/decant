@@ -532,13 +532,16 @@ enum PriceChecker {
         if t.isEmpty { return nil }
         if t.contains("magnum") { return 1500 }
         if t.contains("half") { return 375 }
-        if let r = t.range(of: #"[0-9]+(\.[0-9]+)?"#, options: .regularExpression), let n = Double(t[r]) {
-            if t.contains("ml") { return Int(n) }
-            if t.contains("cl") { return Int(n * 10) }
-            if t.contains("l") { return Int(n * 1000) }
-            return n > 20 ? Int(n) : Int(n * 1000)
-        }
-        return nil
+        guard let r = t.range(of: #"[0-9]{1,5}(\.[0-9]{1,3})?"#, options: .regularExpression), let n = Double(t[r]),
+              n.isFinite, n > 0 else { return nil }
+        let ml: Double
+        if t.contains("ml") { ml = n }
+        else if t.contains("cl") { ml = n * 10 }
+        else if t.contains("l") { ml = n * 1000 }
+        else { ml = n > 20 ? n : n * 1000 }
+        // Only real bottle sizes (a split to a Nebuchadnezzar).
+        guard (50...30_000).contains(ml) else { return nil }
+        return Int(ml)
     }
 
     /// Fills in missing figures from the offers and drops anything that isn't a real price. The low, high and
@@ -555,7 +558,7 @@ enum PriceChecker {
             return true
         }.sorted { $0.price < $1.price }
         let comparable = r.offers.filter { offer in
-            let sameYear = vintage.map { offer.vintage.contains(String($0)) }
+            let sameYear = vintage.map { offer.vintage.range(of: "\\b\($0)\\b", options: .regularExpression) != nil }
                 ?? (offer.vintage.isEmpty || offer.vintage.lowercased().contains("nv"))
             let sameSize = (millilitres(offer.bottleSize) ?? 750) == bottleML
             return sameYear && sameSize

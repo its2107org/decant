@@ -233,8 +233,11 @@ struct ScanResultView: View {
                         Text(Money.range(report.low, report.high)).foregroundStyle(.secondary)
                     }
                     OffersList(offers: report.offers)
-                } else {
+                } else if report.offers.isEmpty {
                     Text("No New York shop prices found for this wine.").foregroundStyle(.secondary)
+                } else {
+                    Text("No New York price for this exact bottle and year.").foregroundStyle(.secondary)
+                    OffersList(offers: report.offers)
                 }
                 if !report.note.isEmpty {
                     Footnote(text: report.note)

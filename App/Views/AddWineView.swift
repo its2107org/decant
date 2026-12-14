@@ -36,7 +36,14 @@ struct AddWineView: View {
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
                     ToolbarItem(placement: .cancellationAction) {
-                        Button("Cancel", role: .cancel) { dismiss() }
+                        Button("Cancel", role: .cancel) {
+                            // A wine whose save failed is still waiting in the list's storage: take it out.
+                            if let draft, draft.modelContext != nil, !draft.isDeleted {
+                                context.delete(draft)
+                                try? context.save()
+                            }
+                            dismiss()
+                        }
                     }
                     if let draft {
                         ToolbarItem(placement: .confirmationAction) {
@@ -121,8 +128,7 @@ struct AddWineView: View {
         do {
             try context.save()
         } catch {
-            // Not saved: stay here with everything typed, and say so.
-            context.delete(wine)
+            // Not saved: stay here with everything typed, and say so (Save tries again; Cancel removes it).
             saving = false
             saveFailed = true
             return

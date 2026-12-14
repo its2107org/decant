@@ -70,8 +70,8 @@ enum SelfTest {
         }
 
         // 3c. Vinous search: real answers from Vinous, matched to bottles.
-        func bottle(_ producer: String, _ name: String, _ vintage: Int?) -> WineDetails {
-            WineDetails(identified: true, producer: producer, name: name, vintage: vintage, style: "red", grapes: [],
+        func bottle(_ producer: String, _ name: String, _ vintage: Int?, style: String = "red") -> WineDetails {
+            WineDetails(identified: true, producer: producer, name: name, vintage: vintage, style: style, grapes: [],
                         country: "", region: "", subregion: "", appellation: "", classification: "", abv: nil,
                         bottleSizeML: nil, labelText: "")
         }
@@ -108,7 +108,7 @@ enum SelfTest {
               && VinousSearch.key(producer: "Château Margaux", wine: "Pavillon Rouge de Margaux") != margaux)
 
         let bollinger = VinousSearch.entries(from: VinousFixtures.bollingerNV)
-        let special = VinousSearch.exactMatches(bollinger, wine: bottle("Bollinger", "Special Cuvée Brut", nil))
+        let special = VinousSearch.exactMatches(bollinger, wine: bottle("Bollinger", "Special Cuvée Brut", nil, style: "sparkling"))
         check("bollinger NV spellings", special.count >= 5 && !special.contains { $0.wine.contains("007") } && special.allSatisfy { $0.vintage == 0 },
               special.map(\.wine).joined(separator: ","))
         check("NV review label", special.first?.review(signedIn: true).vintage == "NV")

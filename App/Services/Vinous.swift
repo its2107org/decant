@@ -28,7 +28,7 @@ enum Vinous {
 
     /// True if the page on show offers to sign out (so the owner is signed in).
     static func pageShowsSignedIn(_ webView: WKWebView) async -> Bool {
-        guard webView.url?.host()?.contains("vinous.com") == true else { return false }
+        guard let host = webView.url?.host()?.lowercased(), host == "vinous.com" || host.hasSuffix(".vinous.com") else { return false }
         let text = ((try? await webView.evaluateJavaScript("document.body ? document.body.innerText : ''")) as? String) ?? ""
         let lower = text.lowercased()
         return ["sign out", "log out", "logout", "my account"].contains { lower.contains($0) }
@@ -72,9 +72,11 @@ enum Vinous {
             // The search gave the right page but not the score; read the page itself with the owner's sign-in.
             let text = try await PageReader.text(of: page)
             var fromPage = try await extract(from: text, wine: wine, trustPage: true)
-            if fromPage.signedIn { rememberedSignIn = true }
+            // The page itself says whether the sign-in still works.
+            rememberedSignIn = fromPage.signedIn
             // The page can list other vintages too; never stamp another vintage's score on this bottle.
-            if fromPage.found, fromPage.vintage.isEmpty || fromPage.isSameVintage(as: wine) {
+            // (A page that doesn't say which vintage it read is only trusted for a non-vintage bottle.)
+            if fromPage.found, fromPage.vintage.isEmpty ? wine.vintage == nil : fromPage.isSameVintage(as: wine) {
                 fromPage.url = review.url
                 if fromPage.drinkWindow.isEmpty { fromPage.drinkWindow = review.drinkWindow }
                 if fromPage.critic.isEmpty { fromPage.critic = review.critic }
@@ -151,7 +153,8 @@ enum Vinous {
     private static func pick(from candidates: [VinousSearch.Entry], wine: WineDetails) async throws -> [VinousSearch.Entry] {
         var groups: [[VinousSearch.Entry]] = []
         for entry in candidates {
-            if let i = groups.firstIndex(where: { $0[0].key == entry.key }) { groups[i].append(entry) } else { groups.append([entry]) }
+            if let i = groups.firstIndex(where: { $0[0].key == entry.key
+                && WineStyle(loose: $0[0].color) == WineStyle(loose: entry.color) }) { groups[i].append(entry) } else { groups.append([entry]) }
         }
         let list = groups.prefix(60).enumerated().map { i, group in
             let e = group[0]

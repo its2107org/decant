@@ -47,6 +47,7 @@ enum WineSort: String, CaseIterable, Identifiable {
 
 struct WineListView: View {
     @State private var deleting: Wine?
+    @State private var deleteFailed = false
     let status: WineStatus
 
     @Query(sort: \Wine.createdAt, order: .reverse) private var allWines: [Wine]
@@ -122,11 +123,19 @@ struct WineListView: View {
                                 titleVisibility: .visible, presenting: deleting) { wine in
                 Button("Delete", role: .destructive) {
                     context.delete(wine)
-                    try? context.save()
+                    if (try? context.save()) == nil {
+                        context.rollback()
+                        deleteFailed = true
+                    }
                     deleting = nil
                 }
             } message: { wine in
                 Text("\(wine.title) and its notes will be removed.")
+            }
+            .alert("Couldn't delete it", isPresented: $deleteFailed) {
+                Button("OK", role: .cancel) {}
+            } message: {
+                Text("Nothing was removed. Try again in a moment.")
             }
             .sheet(item: $adding) { source in
                 AddWineView(source: source, status: status)
