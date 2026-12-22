@@ -1,3 +1,4 @@
+import SwiftData
 import SwiftUI
 
 struct SettingsView: View {
@@ -8,6 +9,8 @@ struct SettingsView: View {
     @State private var testing = false
     @State private var vinousSignedIn = Vinous.rememberedSignIn
     @State private var showVinous = false
+    @Query private var wines: [Wine]
+    @State private var export: WineExport?
     @AppStorage("autoPrices") private var autoPrices = true
 
     var body: some View {
@@ -20,12 +23,22 @@ struct SettingsView: View {
                 } footer: {
                     Text("Each price check costs about 15 cents. Turn this off to check only when you tap.")
                 }
+                if AppState.shared.storageProblem == nil, !wines.isEmpty {
+                    Section {
+                        if let export {
+                            ShareLink("Export wines", item: export, preview: SharePreview(export.fileName))
+                        }
+                    } footer: {
+                        Text("Saves your cellar and tasting notes as a spreadsheet you can open in Numbers or Excel. Label photos aren't included.")
+                    }
+                }
                 if let problem = AppState.shared.storageProblem {
                     Section("Storage problem") {
                         Text(problem).font(.footnote)
                     }
                 }
             }
+            .task(id: wines.count) { export = WineExport(wines) }
             .navigationTitle("Settings")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

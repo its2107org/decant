@@ -69,6 +69,22 @@ enum SelfTest {
             check("description names the wine", details.fullDescription.contains("Santa Cruz Mountains"))
         }
 
+        // 3d. The spreadsheet of every wine keeps awkward text in its own box.
+        if let details {
+            let cellar = Wine(status: .cellar)
+            cellar.apply(details)
+            cellar.pricePaid = 249.99
+            let tasted = Wine(status: .tasted)
+            tasted.producer = "Château \"X\", Pauillac"
+            tasted.notes = "Cherry, spice\nLong finish"
+            tasted.myScore = 93
+            let lines = WineExport.spreadsheet([tasted, cellar]).components(separatedBy: "\r\n")
+            check("export has a line for each wine", lines.count == 4 && lines.last == "", "\(lines.count)")
+            check("export puts the cellar first", lines[1].hasPrefix("Cellar,Ridge Vineyards,Monte Bello,2018,Red,\"Cabernet Sauvignon, Merlot\",USA"), lines[1])
+            check("export keeps price and size", lines[1].contains(",13.40,750,1,249.99,"), lines[1])
+            check("export quotes commas, quotes and new lines", lines[2].hasPrefix("Tasted,\"Château \"\"X\"\", Pauillac\",") && lines[2].contains(",93,\"Cherry, spice\nLong finish\","), lines[2])
+        }
+
         // 3c. Vinous search: real answers from Vinous, matched to bottles.
         func bottle(_ producer: String, _ name: String, _ vintage: Int?, style: String = "red") -> WineDetails {
             WineDetails(identified: true, producer: producer, name: name, vintage: vintage, style: style, grapes: [],
