@@ -45,23 +45,11 @@ final class AppState {
 struct RootView: View {
     @State private var app = AppState.shared
     @State private var showStorageAlert = false
+    @State private var shownStorageAlert = false
 
     var body: some View {
-        TabView(selection: $app.tab) {
-            Tab("Cellar", systemImage: "square.stack.3d.up.fill", value: AppTab.cellar) {
-                WineListView(status: .cellar)
-            }
-            Tab("Tasted", systemImage: "wineglass.fill", value: AppTab.tasted) {
-                WineListView(status: .tasted)
-            }
-            Tab("Scan", systemImage: "camera.viewfinder", value: AppTab.scan) {
-                ScanView()
-            }
-            Tab("Vinous", systemImage: "magnifyingglass", value: AppTab.search, role: .search) {
-                VinousSearchView()
-            }
-        }
-        .safeAreaInset(edge: .top) {
+        VStack(spacing: 0) {
+            // Above the tabs, not over them, so it never covers Settings, Sort or +.
             if app.storageProblem != nil {
                 Label("Decant couldn't open your wines. Nothing has been deleted, but anything you add now won't be kept. Close Decant fully and open it again, or restart your iPhone.",
                       systemImage: "exclamationmark.triangle.fill")
@@ -69,6 +57,21 @@ struct RootView: View {
                     .padding(10)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .background(Color.yellow.opacity(0.3))
+                    .background(Color(.systemBackground))
+            }
+            TabView(selection: $app.tab) {
+                Tab("Cellar", systemImage: "square.stack.3d.up.fill", value: AppTab.cellar) {
+                    WineListView(status: .cellar)
+                }
+                Tab("Tasted", systemImage: "wineglass.fill", value: AppTab.tasted) {
+                    WineListView(status: .tasted)
+                }
+                Tab("Scan", systemImage: "camera.viewfinder", value: AppTab.scan) {
+                    ScanView()
+                }
+                Tab("Vinous", systemImage: "magnifyingglass", value: AppTab.search, role: .search) {
+                    VinousSearchView()
+                }
             }
         }
         .alert("Your wines couldn't be opened", isPresented: $showStorageAlert) {
@@ -76,7 +79,11 @@ struct RootView: View {
         } message: {
             Text("Nothing has been deleted, but anything you add now won't be kept. Close Decant fully and open it again, or restart your iPhone.")
         }
-        .onAppear { showStorageAlert = app.storageProblem != nil }
+        .onAppear {
+            guard !shownStorageAlert else { return }
+            shownStorageAlert = true
+            showStorageAlert = app.storageProblem != nil
+        }
         .sheet(isPresented: $app.showSettings) {
             SettingsView()
         }

@@ -116,7 +116,9 @@ enum Claude {
             "output_config": ["effort": effort]
         ]
         let response = try await send(body)
-        guard let data = lastJSONObject(in: text(of: response)) else { throw ClaudeError.unreadable }
+        // A search answer cut short or declined can still hold an earlier, unrelated {...}: don't use it.
+        guard response["stop_reason"] as? String == "end_turn",
+              let data = lastJSONObject(in: text(of: response)) else { throw ClaudeError.unreadable }
         do { return try JSONDecoder().decode(T.self, from: data) } catch { throw ClaudeError.unreadable }
     }
 
