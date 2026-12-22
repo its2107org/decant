@@ -1,22 +1,28 @@
 import CoreTransferable
 import Foundation
+import SwiftData
 import UniformTypeIdentifiers
 
-/// Every wine, in the cellar or tasted, as a spreadsheet to keep or open elsewhere.
+/// Every wine, in the cellar or tasted, as a spreadsheet to keep or open elsewhere. Written when it's
+/// shared, so it always has the latest details.
 struct WineExport: Transferable {
-    let csv: String
-    let fileName: String
-
-    @MainActor
-    init(_ wines: [Wine], on date: Date = .now) {
-        csv = Self.spreadsheet(wines)
-        fileName = "Decant wines \(Self.day(date)).csv"
-    }
+    let container: ModelContainer
 
     static var transferRepresentation: some TransferRepresentation {
+        // A real file, not loose text, so Messages and Mail attach it rather than paste it.
+        FileRepresentation(exportedContentType: .commaSeparatedText) { SentTransferredFile(try await $0.file()) }
+    }
+
+    @MainActor
+    static var fileName: String { "Decant wines \(day(.now)).csv" }
+
+    @MainActor
+    private func file() throws -> URL {
+        let wines = try container.mainContext.fetch(FetchDescriptor<Wine>())
+        let url = FileManager.default.temporaryDirectory.appending(path: Self.fileName)
         // The mark at the front tells Excel the accents are written the modern way.
-        DataRepresentation(exportedContentType: .commaSeparatedText) { Data("\u{FEFF}\($0.csv)".utf8) }
-            .suggestedFileName { $0.fileName }
+        try Data("\u{FEFF}\(Self.spreadsheet(wines))".utf8).write(to: url, options: .atomic)
+        return url
     }
 
     static let headings = [
@@ -42,17 +48,20 @@ struct WineExport: Transferable {
         [
             w.status == .cellar ? "Cellar" : "Tasted", w.producer, w.name, w.vintageText, w.style.label,
             w.grapes.joined(separator: ", "), w.country, w.region, w.subregion, w.appellation,
-            w.classification, number(w.abv), String(w.bottleSizeML), String(w.bottles), number(w.pricePaid), w.boughtFrom,
+            w.classification, number(w.abv), String(w.bottleSizeML), w.status == .cellar ? String(w.bottles) : "", number(w.pricePaid), w.boughtFrom,
             w.boughtOn.map(day) ?? "", w.drankOn.map(day) ?? "", w.myScore.map(String.init) ?? "", w.notes,
             w.vinousScore, w.vinousCritic, w.vinousDrinkWindow, w.vinousVintage, w.vinousURL,
             number(w.nycTypical), w.nycCheckedAt.map(day) ?? "", day(w.createdAt)
         ]
     }
 
-    /// Quotes anything with a comma, quote or new line in it, so it stays in its own box.
+    /// Quotes anything with a comma, quote or new line in it, so it stays in its own box. A note that
+    /// starts like a sum ("- dark cherry") gets an apostrophe first, or Excel shows an error instead.
     private static func field(_ text: String) -> String {
-        guard text.contains(where: { $0 == "," || $0 == "\"" || $0.isNewline }) else { return text }
-        return "\"" + text.replacingOccurrences(of: "\"", with: "\"\"") + "\""
+        let marks = text.unicodeScalars
+        let safe = marks.first.map { "=+-@\t\r".unicodeScalars.contains($0) } == true ? "'" + text : text
+        guard marks.contains(where: { $0 == "," || $0 == "\"" || CharacterSet.newlines.contains($0) }) else { return safe }
+        return "\"" + safe.replacingOccurrences(of: "\"", with: "\"\"", options: .literal) + "\""
     }
 
     private static func number(_ value: Double?) -> String {

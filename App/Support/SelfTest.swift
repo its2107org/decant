@@ -76,13 +76,13 @@ enum SelfTest {
             cellar.pricePaid = 249.99
             let tasted = Wine(status: .tasted)
             tasted.producer = "Château \"X\", Pauillac"
-            tasted.notes = "Cherry, spice\nLong finish"
+            tasted.notes = "- Cherry, spice\nLong finish"
             tasted.myScore = 93
             let lines = WineExport.spreadsheet([tasted, cellar]).components(separatedBy: "\r\n")
             check("export has a line for each wine", lines.count == 4 && lines.last == "", "\(lines.count)")
             check("export puts the cellar first", lines[1].hasPrefix("Cellar,Ridge Vineyards,Monte Bello,2018,Red,\"Cabernet Sauvignon, Merlot\",USA"), lines[1])
             check("export keeps price and size", lines[1].contains(",13.40,750,1,249.99,"), lines[1])
-            check("export quotes commas, quotes and new lines", lines[2].hasPrefix("Tasted,\"Château \"\"X\"\", Pauillac\",") && lines[2].contains(",93,\"Cherry, spice\nLong finish\","), lines[2])
+            check("export quotes commas, quotes and new lines", lines[2].hasPrefix("Tasted,\"Château \"\"X\"\", Pauillac\",") && lines[2].contains(",750,,,") && lines[2].contains(",93,\"'- Cherry, spice\nLong finish\","), lines[2])
         }
 
         // 3c. Vinous search: real answers from Vinous, matched to bottles.

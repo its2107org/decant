@@ -10,7 +10,7 @@ struct SettingsView: View {
     @State private var vinousSignedIn = Vinous.rememberedSignIn
     @State private var showVinous = false
     @Query private var wines: [Wine]
-    @State private var export: WineExport?
+    @Environment(\.modelContext) private var context
     @AppStorage("autoPrices") private var autoPrices = true
 
     var body: some View {
@@ -25,9 +25,7 @@ struct SettingsView: View {
                 }
                 if AppState.shared.storageProblem == nil, !wines.isEmpty {
                     Section {
-                        if let export {
-                            ShareLink("Export wines", item: export, preview: SharePreview(export.fileName))
-                        }
+                        ShareLink("Export wines", item: WineExport(container: context.container), preview: SharePreview(WineExport.fileName))
                     } footer: {
                         Text("Saves your cellar and tasting notes as a spreadsheet you can open in Numbers or Excel. Label photos aren't included.")
                     }
@@ -38,7 +36,6 @@ struct SettingsView: View {
                     }
                 }
             }
-            .task(id: wines.count) { export = WineExport(wines) }
             .navigationTitle("Settings")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
