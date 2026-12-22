@@ -48,7 +48,7 @@ final class BackgroundTime {
 
 /// Talks to Claude directly from the phone with the owner's own key.
 enum Claude {
-    static let sonnet = "claude-sonnet-5-5"
+    static let sonnet = "claude-sonnet-5-6"
     static let haiku = "claude-haiku-5-5"
 
     private static let endpoint = URL(string: "https://api.anthropic.com/v1/messages")!
@@ -81,8 +81,12 @@ enum Claude {
                 "format": ["type": "json_schema", "schema": schema]
             ]
         ]
-        let response = try await send(body)
-        guard let data = text(of: response).data(using: .utf8) else { throw ClaudeError.unreadable }
+        var response = try await send(body)
+        // Now and then an answer doesn't fit the fixed shape and Claude says so: asking again usually works.
+        if response["stop_reason"] as? String == "schema_enforcement_failed" { response = try await send(body) }
+        // Only a finished answer counts (not one that was cut short or declined).
+        guard response["stop_reason"] as? String == "end_turn",
+              let data = text(of: response).data(using: .utf8) else { throw ClaudeError.unreadable }
         do { return try JSONDecoder().decode(T.self, from: data) } catch { throw ClaudeError.unreadable }
     }
 
